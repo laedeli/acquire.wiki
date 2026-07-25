@@ -29,7 +29,16 @@ Auto-grab turns on only when both `PROWLARR_URL` and `PROWLARR_API_KEY` are set.
 With `ACQUIRE_PREFER=usenet` (the default), releases are ranked so **every NZB
 comes before any torrent**:
 
-![indexers-and-nzb diagram 1](indexers-and-nzb-diagram-1.svg)
+```mermaid
+flowchart TD
+    R["search results"] --> SPLIT{protocol}
+    SPLIT -->|usenet| U["usenet: sort by size ↓"]
+    SPLIT -->|torrent| T["torrent: sort by seeders ↓, then size ↓"]
+    U --> DROP["drop 0-seed torrents<br/>when a live alternative exists"]
+    T --> DROP
+    DROP --> ORDER["NZB-first:  usenet…  then  torrent…"]
+    ORDER --> PICK["pick #1"]
+```
 
 - **Usenet** is ordered by size (bigger ≈ higher quality for a single title).
 - **Torrents** are ordered by seeders, then size.
@@ -48,7 +57,16 @@ A single search fanned across every indexer is slow — one sluggish indexer gat
 the whole aggregated result, and a wide fan-out can blow past the search timeout.
 So auto-grab searches in two stages:
 
-![indexers-and-nzb diagram 2](indexers-and-nzb-diagram-2.svg)
+```mermaid
+flowchart LR
+    Q["query = title (+ year)"] --> S1["Stage 1<br/>search USENET indexers only"]
+    S1 --> R1{"any NZB?"}
+    R1 -->|yes| PICK["rank → grab #1"]
+    R1 -->|no| S2["Stage 2<br/>search TORRENT indexers"]
+    S2 --> R2{"any release?"}
+    R2 -->|yes| PICK
+    R2 -->|no| FAIL["status = failed<br/>'no releases found on the indexers'"]
+```
 
 1. **Stage 1 — usenet only.** Search just the enabled usenet indexers (typically
    one or two). This is fast, and NZB is preferred anyway.

@@ -10,7 +10,18 @@ serves its own single-page console. The service mounts the SPA + API at its
 
 A request is a **WantedItem**. Its `status` walks a small state machine:
 
-![acquire diagram 1](acquire-diagram-1.svg)
+```mermaid
+stateDiagram-v2
+    [*] --> pending: POST /api/wanted
+    pending --> downloading: grab / find & grab
+    downloading --> packaging: download completed → ingested
+    packaging --> fulfilled: pipeline packaged
+    pending --> failed
+    downloading --> failed
+    packaging --> failed
+    failed --> downloading: re-grab
+    fulfilled --> [*]
+```
 
 - **pending** — the request exists (v1 is auto-approved: it simply waits for an
   admin to grab it).
