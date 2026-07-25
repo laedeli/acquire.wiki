@@ -23,24 +23,7 @@ requests console appears at `/acquire`, and a whole download plane comes online.
 **Uninstall it and the core is pristine again** — zero acquisition vocabulary,
 zero leftover UI.
 
-```mermaid
-flowchart LR
-    subgraph core["zaentrum core (neutral)"]
-        S["chino search<br/>(extension slot)"]
-        K["katalog-manager<br/>(POST /api/ingest seam)"]
-        P["pipeline<br/>enrich → analyze → transcode → package"]
-    end
-    subgraph addon["acquire addon (laedeli)"]
-        A["acquire<br/>requests + brain + SPA"]
-        G["download-gateway<br/>neutral client facade"]
-        C["your download clients<br/>+ indexers + providers"]
-    end
-    S -. "search.empty slot" .-> A
-    A --> G --> C
-    C -- "completed" --> A
-    A -- "POST /api/ingest" --> K --> P
-    P -- "packaged" --> A
-```
+![Home diagram 1](Home-diagram-1.svg)
 
 ## Pick your path
 

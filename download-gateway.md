@@ -5,15 +5,7 @@ small Go service that puts **one neutral API and one event stream** in front of
 whatever download clients you run. acquire talks only to the gateway; the gateway
 talks to the clients. Swap a client and nothing upstream changes.
 
-```mermaid
-flowchart LR
-    A["acquire"] -->|"POST /api/v1/downloads"| G["download-gateway"]
-    G -->|"adapter"| QB["qBittorrent<br/>(WebUI v2)"]
-    G -->|"adapter"| NZ["NZBGet<br/>(JSON-RPC)"]
-    G -->|"adapter"| OD["oDownloader<br/>(hoster daemon)"]
-    G -.->|"download.client.*"| BUS[["Kafka"]]
-    BUS -.-> A
-```
+![download-gateway diagram 1](download-gateway-diagram-1.svg)
 
 ## The adapter model
 

@@ -65,36 +65,7 @@ acquire is **consume-only** on the event bus. It never emits a platform event;
 it reacts to them and issues commands at the edges (request, grab, ingest) over
 plain HTTP. The bus carries the truth; HTTP carries the intent.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as User
-    participant W as chino-web
-    participant A as acquire
-    participant PR as indexer aggregator
-    participant G as download-gateway
-    participant DC as download client
-    participant KM as katalog-manager
-    participant PL as pipeline
-
-    U->>W: search "Some Title" (no results)
-    W-->>U: native "Request this" (search.empty slot)
-    U->>A: POST /api/wanted  (request)
-    Note over A: status = pending
-    U->>A: find & grab (admin)
-    A->>PR: search indexers (NZB-first)
-    A->>G: POST /api/v1/downloads {adapter, source, wanted_item_id}
-    G->>DC: add (torrent / NZB)
-    Note over A: status = downloading
-    DC-->>G: (poll) completed
-    G-->>A: kafka download.client.completed
-    A->>KM: POST /api/ingest {path, title, ...}
-    KM-->>A: {itemId, created}
-    KM-->>PL: kafka catalog.item.discovered
-    Note over A: status = packaging
-    PL-->>A: kafka catalog.item.packaged
-    Note over A: status = fulfilled → plays in chino
-```
+![architecture diagram 1](architecture-diagram-1.svg)
 
 **Topics** (all carry a tenant prefix, e.g. `zaentrum-beta.`):
 
@@ -111,34 +82,7 @@ not replayed) and is poison-safe (undecodable messages are skipped).
 
 ## Component map
 
-```mermaid
-flowchart TB
-    subgraph addon["acquire addon — laedeli"]
-        direction TB
-        ACQ["acquire<br/><i>requests · brain · SPA · indexer search</i>"]
-        GW["download-gateway<br/><i>neutral client facade + events</i>"]
-        QB["qBittorrent<br/><i>torrents</i>"]
-        NZ["NZBGet<br/><i>usenet</i>"]
-        PRW["Prowlarr<br/><i>indexer aggregator (search only)</i>"]
-    end
-    subgraph coreapp["zaentrum core"]
-        POR["portal-api<br/><i>ui_extensions registry</i>"]
-        WEB["chino-web / chino-api<br/><i>extension slot</i>"]
-        KMG["katalog-manager<br/><i>/api/ingest + pipeline</i>"]
-    end
-    BUS[["shared Kafka (mTLS, tenant-prefixed)"]]
-
-    ACQ -->|"POST /api/portal/extensions (register)"| POR
-    WEB -->|"read slot"| POR
-    ACQ -->|"grab"| GW
-    ACQ -->|"search"| PRW
-    GW --> QB & NZ
-    GW -->|"download.client.*"| BUS
-    BUS -->|"completed / failed"| ACQ
-    ACQ -->|"POST /api/ingest"| KMG
-    KMG -->|"discovered / packaged"| BUS
-    BUS -->|"packaged"| ACQ
-```
+![architecture diagram 2](architecture-diagram-2.svg)
 
 ## The neutral-core property, restated
 

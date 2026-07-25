@@ -30,21 +30,7 @@ Roles: `zaentrum-user` (request), `zaentrum-admin` (grab/auto-grab/remove),
 The reference deploy is a Kustomize overlay (`zaentrum-beta/addons/`) with six
 components:
 
-```mermaid
-flowchart TB
-    subgraph ns["namespace: zaentrum-beta"]
-        ACQ["Deployment/Service/Route<br/>acquire → /acquire on the portal host"]
-        GW["Deployment/Service<br/>download-gateway"]
-        QB["Deployment/Service<br/>qbittorrent (linuxserver)"]
-        NZ["Deployment/Service<br/>nzbget (linuxserver)"]
-        PR["Deployment/Service<br/>prowlarr (linuxserver)"]
-        REG["Job<br/>acquire-register"]
-        PAPI["portal-api<br/>(core seam)"]
-    end
-    ACQ --> GW --> QB & NZ
-    ACQ --> PR
-    REG -.->|"POST /api/portal/extensions"| PAPI
-```
+![deploying diagram 1](deploying-diagram-1.svg)
 
 | Component | Image | Port | Storage |
 |---|---|---|---|
