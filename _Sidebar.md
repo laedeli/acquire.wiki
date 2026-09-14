@@ -4,7 +4,7 @@
 - [Architecture](architecture)
 - [The acquire service](acquire)
 - [Download gateway & clients](download-gateway)
-- [Indexer search & NZB-first](indexers-and-nzb)
+- [Search sources & NZB-first](indexers-and-nzb)
 - [Deploying the addon](deploying)
 
 ---
