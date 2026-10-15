@@ -51,6 +51,15 @@ flowchart TB
 - A running **zaentrum platform** with the ingest seam (katalog-manager
   `POST /api/ingest`) and the portal's addon install. Installing the chart
   needs the operator's addon charts (the `ZaentrumAddon` resource).
+- For **episodes**, the catalog's identity contracts (ADR-0012 of the
+  platform): **ingest by identity** in katalog-manager, which takes an episode
+  by its series' TMDB, TVDB or IMDb id, and **holdings by identity** in
+  katalog-api (`GET /api/v1/holdings`). Without them acquire still runs:
+  movies are handed over as before, by title; a finished episode download is
+  copied and kept, its episodes **waiting for the catalog**, and handed over
+  once the catalog takes it; and since nothing says what the library holds,
+  the missing tab lists nothing of a title and nothing is grabbed on its own
+  (see [what the library holds](acquire#what-the-library-holds)).
 - The platform's **event streaming**: brokers over mTLS with the platform's
   client certificate, or plaintext brokers such as a bundled one. The chart
   follows whichever the platform has.
@@ -121,10 +130,10 @@ need no extra privileges; the client images run as non-root too (see
 Every chart version is published as a release archive:
 
 ```text
-https://github.com/laedeli/acquire/releases/download/chart-acquire-0.3.0/acquire-0.3.0.tgz
+https://github.com/laedeli/acquire/releases/download/chart-acquire-0.4.0/acquire-0.4.0.tgz
 ```
 
-The same archive is `oci://ghcr.io/laedeli/charts/acquire`, version `0.3.0`.
+The same archive is `oci://ghcr.io/laedeli/charts/acquire`, version `0.4.0`.
 The operator pulls charts anonymously, so the OCI reference works once that
 package is public; the https archive works everywhere. Each release names the
 archive's digest: set it as the chart digest to pin exactly that archive.
@@ -150,7 +159,7 @@ tiles open the console in place, in the portal.
 With `ZAE_TOKEN` holding an admin bearer for the instance:
 
 ```bash
-zae addon add https://github.com/laedeli/acquire/releases/download/chart-acquire-0.3.0/acquire-0.3.0.tgz \
+zae addon add https://github.com/laedeli/acquire/releases/download/chart-acquire-0.4.0/acquire-0.4.0.tgz \
   --name acquire \
   --url https://<instance> \
   --set-secret database.url='postgres://acquire:…@db.example.org:5432/acquire?sslmode=require' \
@@ -162,7 +171,7 @@ zae addon add https://github.com/laedeli/acquire/releases/download/chart-acquire
 question). With the OCI reference, once the package is public:
 
 ```bash
-zae addon add oci://ghcr.io/laedeli/charts/acquire --version 0.3.0 --name acquire \
+zae addon add oci://ghcr.io/laedeli/charts/acquire --version 0.4.0 --name acquire \
   --url https://<instance> \
   --set-secret database.url=… --set-secret oidc.serviceClientSecret=…
 ```
@@ -221,7 +230,7 @@ platform from them and nowhere else:
 | `zaentrum.hostname` | `ACQUIRE_PLATFORM_URL`, the platform's address `https://<hostname>` (`http` when the issuer is plain http on that host): where acquire sends a browser that asks it for a page, to `/portal/app/acquire` there. Empty sends it to `/portal/` on the host it asked |
 | `zaentrum.issuer` | `OIDC_ISSUER` on both; acquire's token endpoint `<issuer>/protocol/openid-connect/token` |
 | `zaentrum.issuerHostAliasIP` | a host alias resolving the issuer's host to that address, on both |
-| `zaentrum.events.brokers`, `zaentrum.events.topicPrefix` | `KAFKA_BROKERS` and `KAFKA_TOPIC_PREFIX` on both; acquire's consumer group is the prefix without its trailing dot, then `-acquire` |
+| `zaentrum.events.brokers`, `zaentrum.events.topicPrefix` | `KAFKA_BROKERS` and `KAFKA_TOPIC_PREFIX` on both; acquire's consumer group is the prefix without its trailing dot, then `-acquire`, and a second group, that id followed by `-catalog`, reads the catalog's `catalog.item.discovered` and `catalog.item.removed` |
 | `zaentrum.events.tlsSecret` | mounted at `/etc/kafka-cert`: acquire reads it as `KAFKA_CERT_DIR`, the gateway as `KAFKA_TLS_CERT`, `KAFKA_TLS_KEY` and `KAFKA_TLS_CA`. Empty means plaintext brokers: nothing is mounted, acquire gets an empty `KAFKA_CERT_DIR` and the gateway no TLS files |
 | `zaentrum.media.claimName` | mounted read-only into acquire at `/var/lib/katalog`; when the chart runs download clients, its arrivals `.work/incoming` writable on top, for the copies. No client mounts it |
 | `zaentrum.vpn.proxy` | the platform VPN's SOCKS5 proxy, `socks5h://host:port`, or empty without a VPN: qBittorrent goes through it with `vpn: true`, which needs it |
@@ -262,7 +271,7 @@ metadata:
   namespace: zaentrum
 spec:
   chart:
-    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.3.0/acquire-0.3.0.tgz
+    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.4.0/acquire-0.4.0.tgz
     # digest: sha256:…           # optional: the archive digest the release names
   values:
     endpoints:
@@ -329,6 +338,12 @@ there (see [where the console is](#where-the-console-is)). The public client
 still sets `oidc.clientId` renders, and the value is ignored. A Route or
 Ingress you gave acquire for the old console now only leads to the portal:
 remove it too.
+
+**To 0.4.0.** acquire grabs the episodes and movies it tracks, hands episodes
+to the catalog by identity and learns what the library holds from it: see
+[upgrading to episode grabs](#upgrading-to-episode-grabs) for what that asks
+of the platform. Nothing is grabbed on its own after the upgrade: the backlog
+sweep only searches until an admin switches it on in settings.
 
 ### Moving an existing deployment to the chart
 
@@ -482,6 +497,23 @@ says what failed and when acquire tries next. A good copy is not written
 twice. A refusal by the catalog fails the request, as before. The work is kept
 in acquire's database (`imports`), so a restart picks it up where it stopped.
 
+An **episode grab** — a release grabbed for episodes acquire tracks, one, a
+file of several or a season pack — goes the same way, file by file: its copies
+land in `.work/incoming/acquire/<grab>/<client>-<job>/`, each file is handed
+over by identity for the episodes its name holds (the series' ids, the season,
+the episode, `episodeEnd` for a file of several), and files that hold none of
+the grab's episodes are left out, with a note on the grab. A download that
+lies in the arrivals already is handed over in place, and its client keeps it:
+its files are the library's. A copy the catalog did not take is deleted. The
+download is released in its client only when the library has all the grab
+holds; a refused file, or an episode the download holds no file for, keeps it
+in the client for you to look at, and the grab's detail says why — so mind the
+downloads volume. Against a catalog that does not take ingest by identity yet,
+the episodes wait: the copy stays, the download is not released in its client,
+and the hand-over is tried again half an hour after the first refusal and up to
+six hours apart. See
+[from download to catalog](acquire#from-download-to-catalog).
+
 ### Room on the downloads volume
 
 A local volume has no quota, and the disk is shared with other volumes, so
@@ -582,7 +614,7 @@ still on it.
 
 | Client | Type | Used for |
 |---|---|---|
-| `laedeli-acquire-svc` | confidential (client credentials) | acquire's own calls: the gateway (downloads and client configuration) and ingest |
+| `laedeli-acquire-svc` | confidential (client credentials) | acquire's own calls: the gateway (downloads and client configuration), ingest, and what the library holds (katalog-api's holdings) |
 
 That is the only client acquire has. The console signs in through the portal
 and calls acquire with the token of the portal's user, which acquire takes
@@ -590,6 +622,14 @@ from any client of the realm's issuer and judges by its realm roles:
 `zaentrum-user` may request, `zaentrum-admin` may grab, remove and
 **configure** — every configuration route is admin-only. With the chart, the
 service client's id and the roles are inputs (`oidc.*`).
+
+katalog-api takes the service client's token like any other bearer of the
+realm, when it carries the **audience katalog-api accepts**: give the client
+an audience mapper for the instance's audience if it has none. A token
+without it is refused (`401`), and acquire then keeps what it knew of the
+holdings and says on each title why it could not ask. katalog-api never serves
+holdings to a request capped at an age (`403`); the service client carries no
+cap.
 
 The gateway validates acquire's service token. Set on the gateway:
 
@@ -771,11 +811,26 @@ Right after install the checklist reads *needs setup*. Follow its
 2. **Search sources** — add each newznab or torznab endpoint with its API key
    and categories; acquire reads its caps on save. See
    [Search sources & NZB-first](indexers-and-nzb).
-3. **Search and grab** — which protocol is searched first, the free-space floor
-   and how many downloads may run at once.
+3. **Search and grab** — which protocol is searched first, the free-space floor,
+   how many downloads may run at once, and whether **the backlog sweep** grabs
+   on its own (`search.autoGrab`). It is **off** by default: the sweep then
+   only searches, and missing episodes are grabbed from the missing tab — per
+   row, or for a selection. Turn it on once the missing tab shows what you
+   expect: the sweep then grabs within the floor and the downloads at once, and
+   never a title whose holdings are unknown.
+4. **What the library holds** — the missing tab's header says how many titles'
+   holdings are known. acquire asks the catalog on its own six hours apart, the
+   first time right after its first start, and after an import of titles; **ask
+   the catalog now** asks at once. A title of unknown holdings is missing
+   nothing until then.
 
 A manual search answers within 50 seconds. Whatever sits between the browser
 and acquire must allow at least a minute per request.
+
+acquire's schedules — the sweep, the reconcile, the grab recovery — fire
+through the platform's event streaming, as its download events arrive through
+it: without brokers, nothing runs on a schedule, the reconcile runs only when it
+is asked for, and a failed episode waits for a grab from the missing tab.
 
 ## Verifying
 
@@ -789,6 +844,49 @@ and acquire must allow at least a minute per request.
 - `GET /api/health/system` has no failing `sources` or `clients` check.
 - A request → **find & grab** moves `pending → downloading` with a detail line
   naming the source and the client, then `packaging → fulfilled`, and plays.
+- The missing tab's header reads no titles of unknown holdings
+  (`GET /api/missing` answers `holdings.unknown: 0`), and its rows are
+  episodes the library really lacks. One of them → **grab** moves
+  `queued → grabbed → downloaded → held`, the row leaves the tab, and the
+  episode plays.
+
+## Upgrading to episode grabs
+
+This version (chart 0.4.0) adds migrations `040` (target grabs, what the
+library holds, each search's outcome) and `041` (grab reservations, hand-overs
+the reconcile respects, failure recovery), applied on start like every other,
+and a schedule, `grab-recovery` (hourly), registered on start like the others.
+It asks two things of the platform: the catalog's ingest and holdings by
+identity (zaentrum's ADR-0012; without them episodes wait and holdings stay
+unknown, see [What the library holds](acquire#what-the-library-holds)),
+and a service token with the audience katalog-api accepts (see
+[Identity](#identity)). These things read differently after the upgrade:
+
+- The **missing** tab is empty until acquire has asked the catalog what the
+  library holds — right after the first start, through the
+  `holdings-reconcile` schedule, or on **ask the catalog now**. It used to
+  count every aired episode, those on disk too. Against a catalog without
+  holdings by identity it stays empty, and its header says why.
+- The **sweep** searches only titles whose holdings are known, and every
+  target it searched comes back after its next due time, so it works through
+  the whole backlog. It grabs only once **the backlog sweep** is switched on
+  in settings, and then — like **grab** in the missing tab — only a release of
+  the episode alone or of one run of at most ten missing episodes in a row; a
+  longer range or a season pack is grabbed when someone picks it.
+- A **failed** episode is tried again on its own: only its release fails it
+  (its download failed, the download had no file for it, the catalog refused
+  it), and it is wanted again after six hours, doubling to two days, up to five
+  times, the releases that failed it blocked; then it waits for someone to
+  grab it from the missing tab. A grab that could not happen — the gateway or a
+  source unavailable — fails nothing.
+- A **managed client's download** is released only when the library has all
+  of it. One the library did not get all of stays in its client; its grab
+  says why.
+- The catalog's `catalog.item.discovered` and `catalog.item.removed` events are
+  read in a second consumer group, `<KAFKA_GROUP_ID>-catalog`. A broker with
+  ACLs must let that group read; until those topics exist on the brokers that
+  group reads nothing. The reconcile's schedule keeps the holdings right in
+  the meantime, six hours apart.
 
 ## Upgrading from an earlier deployment
 
