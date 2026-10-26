@@ -290,7 +290,7 @@ metadata:
   namespace: zaentrum
 spec:
   chart:
-    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.1/acquire-0.6.1.tgz
+    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.2/acquire-0.6.2.tgz
     # digest: sha256:…           # optional: the archive digest the release names
   values:
     endpoints:
@@ -548,6 +548,83 @@ upgrade adds is due at once — the clock runs it on its next tick, within ten
 seconds, and every interval after —, one already there keeps its time:
 0.6.1 adds none, so its first run of `inventory-refresh` is the one two
 minutes after the start, and the schedule's own runs come round as before.
+
+**To 0.6.2.** Nothing to set, and no migration. The chart runs a newer
+download gateway with it, one that describes a job its client has finished
+(`GET /api/v1/downloads/{client}/{id}`, see
+[the gateway's API](download-gateway#http-api)).
+
+NZBGet numbers its downloads from 1 again when it restarts with an empty
+history — and acquire empties it, by releasing every download it imported.
+acquire took a client's job id as one download's for ever, so a new download
+that got the id of an old one was taken for the old one:
+
+- its progress went to the old download's row, and the downloads tab showed
+  the old release's title;
+- it did not count against **downloads at once**, so one sweep could start
+  more downloads than the cap allows — eight under a cap of three, in the case
+  that showed it;
+- its completed event found the old download's finished import and queued
+  nothing, yet moved its episodes on to "downloaded; copying into the
+  library", where they stayed: nothing copied them, the stale-grab sweep did
+  not see them, and restarting the gateway does not bring the event back.
+  Their files are still in the client's complete folder, and NZBGet still
+  lists them in its history.
+
+A download is now known by the grab it was handed over for, and a job id
+names the newest grab handed to it. A new download on an id takes over the
+old one's row and counts against the cap until a row of its own shows, so the
+cap holds; the old download's finished import gives way to the new one's, and
+the old download's late events change nothing. NZBGet's record of a download
+is released only while the record under its id is that download, told by its
+folder. qBittorrent's job ids — a new tag for every add — do not repeat.
+
+The episodes left "downloaded; copying into the library" by a client restart
+are imported once the new gateway is up: usually by the grab-recovery run
+two minutes after acquire starts, at the latest by the next hourly
+`grab-recovery` run — the run asks the client, through the gateway, so it
+needs the gateway the chart pins. It asks about every grab that is downloaded
+without an import of its own, or that was handed over and gave no word for a
+quarter of an hour while the gateway no longer tracks its job, and settles
+one that ended as its event would have: one that completed is imported from
+the files the client reports, one that failed fails, its release blocked — at
+most 25 a run, with one line in the log (`acquire grab-recovery: … grab(s)
+whose download may have finished unseen: …`). A grab whose job the client no
+longer knows is left to the stale-grab sweep, which now asks the client too
+before it gives a grab up — at most 25 a run, a client that does not answer
+not asked again in the run —: it imports or fails what ended instead, and
+keeps a grab whose client works on its job still, its row refreshed. A grab
+it gives up ends its download row, and a row still running for a grab that
+ended counts against the cap no more. The downloads a sweep started past the
+cap are not undone; they finish and are imported like any other.
+
+An NZB is now handed to NZBGet under its release's name, whatever the source
+calls the file, and NZBGet names the job after it. Of an NZBGet job, what the
+client says is taken for a grab's only when the job carries a name acquire
+could have handed that grab's NZB over under: its release's, or — for an NZB
+handed over before 0.6.2 that the source named nothing — the episode's, as
+`Show Name S01E03`; compared in lower case, letters and digits only, so
+`DD+5.1` and `DD5.1` are the same, and cut at 200 bytes as an NZB's name is.
+A grab with no release to tell it by — a link handed over by hand — is not
+checked, nor is another client's job: only NZBGet gives a job id again. A
+job under the id named otherwise is another download — one whose add's answer
+was lost, or one added by hand —, and the grab's own download is gone: nothing
+of the other is imported for it, the grab is given up, and its episodes are
+wanted again — nothing blocked —, saying the client holds another download
+under that job id; the sweep grabs them again on its own.
+
+Once, at the upgrade: an NZBGet job handed over before 0.6.2 carries the name
+its source gave the NZB file. One named neither after its release nor as
+`Show Name S01E03` — a source that numbers its files, one that names them
+without `.nzb` (NZBGet then drops what follows the last dot), or a show
+renamed since the grab — reads as another download when its grab is settled
+this way: the grab is given up and its episodes are grabbed again, the
+finished download left in NZBGet. A download that finishes and is imported
+before the upgrade is not concerned.
+
+acquire 0.6.2 against an older gateway — one deployed on its own — imports
+nothing of what finished unseen, and its log says so on every run: give the
+gateway the image the chart pins.
 
 ### Moving an existing deployment to the chart
 
