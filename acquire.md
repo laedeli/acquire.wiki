@@ -472,14 +472,18 @@ due — the ones never searched first, then the ones searched longest ago; with
 `search.autoGrabNew` on, the new things ([what is grabbed on its
 own](#what-is-grabbed-on-its-own)) before all others — what aired recently,
 then what a request asked for —, so they do not wait their turn behind the
-old backlog. It searches each with its typed search and records the outcome
-on the target:
+old backlog. Before any of them, each run — `backlog-sweep`'s and
+`retry-failed`'s — takes the targets a source's newest releases named before
+their window opened, once it has, one at a time ([before the window
+opens](#the-sources-newest-releases)). It searches each with its typed search
+and records the outcome on the target:
 
 | Outcome | Next search |
 |---|---|
 | **found** — releases an automatic grab may take | in twelve hours (on the next sweep when a grab was refused) |
 | **none** — nothing, or nothing acceptable | 30 minutes after the first miss, doubling, up to a day |
 | **error** — the search itself failed | the same backoff |
+| **seen** — no search: a source's newest releases named a release of it before its window opened | once the window opens, before any other ([before the window opens](#the-sources-newest-releases)) |
 
 So every searched target moves to the back, and the sweep works through the
 whole backlog. A release published before its target aired is taken for a
@@ -645,7 +649,9 @@ same season and number; TMDB's id of the target changing — another episode at
 its numbers — forgets it. When the two date it:
 
 - within a day of each other: TVmaze's moment (`air_stamp`) and runtime
-  (`air_runtime`), when TVmaze gives the hour;
+  (`air_runtime`), when TVmaze gives the hour; of a streamed episode TVmaze
+  dates to the day alone, the later of the two days — TVmaze's a day after
+  TMDB's (`schedule_day`) —;
 - TVmaze more than a day **later**: TMDB has not caught up with a move — the
   episode is told by TVmaze's day (`schedule_day`) and hour, for what is
   refused as published too early and for when an automatic grab opens it;
@@ -671,7 +677,10 @@ of the old backlog, does not list it —, the hour is **estimated**
 the show's schedule, in its network's zone, on the day the episode is told
 by; with the broadcast rule then. Without one, an episode aired in the last 30
 days or to come is held until it has an air time. A **streamed** episode
-without an hour is told by its day.
+without an hour — TVmaze lists it on its day, its `airtime` empty, whatever
+its `airstamp` — is told by its day: of a service of the United States, by
+the hours such services put an episode out at on it ([a release published
+too early](#a-release-published-too-early)).
 
 **When they are read.** A series' air times are read right after a read of
 it at TMDB — at once for a follow, and whenever the read adds an episode or
@@ -739,7 +748,7 @@ none published before:
   a fake there is from the evening too —; the evening's alone is taken still.
   Of a service of any other country, as of any other episode:
 - of any other episode: midnight of the day it is told by — TMDB's, or
-  TVmaze's when more than a day later — where its series comes from: the zone
+  TVmaze's when later — where its series comes from: the zone
   of the first country of TMDB's `origin_country` that acquire knows (for a
   country of several zones, its first, where most of its broadcasts are
   scheduled: the United States New York, Canada Toronto, Mexico Mexico City,
@@ -760,8 +769,19 @@ is told by may be a guess. A grab now in the missing tab says so instead of
 the release in the picker. A broadcast whose air time is known or estimated
 is grabbed `search.airDelayAfterAirstampMinutes` (`60`) after it ended, and
 searched by the sweep from then on; a streamed episode whose air time is
-known as long after it streams; any other `search.airDelayHours` (`30`) after
-00:00 UTC of the day it is told by.
+known as long after it streams; a streamed episode dated to the day alone,
+of a service of the United States — or, of a service TVmaze names no country
+for, of a series from there —, as long after 03:00 in New York on its day,
+when most such services have put it out: a release of it from 21:00 the
+evening before on is no fake, but one from before 03:00 is less sure, and
+the wait gives the surer ones the time to turn up. One dated 30 October is
+grabbed from 08:00 UTC that day, not from 06:00 UTC on the 31st; a release
+the sources' newest releases list before then is grabbed then ([before the
+window opens](#the-sources-newest-releases)). Any other — a broadcast without
+an hour, a streamed episode of a service of any other country, every episode
+with `search.airTimes` `off` — `search.airDelayHours` (`30`) after 00:00 UTC
+of the day it is told by; a requested movie as long after the day it comes
+out.
 
 ### The sources' newest releases
 
@@ -831,10 +851,33 @@ RSS feed — and matches them to what is wanted:
   episode, or one short run of missing ones the policy takes every one of;
   never a season pack), within the storage floor and the downloads at once,
   through the same [grab bound to targets](#a-grab-bound-to-targets) (its
-  `via` is `rss`). A release that turns up while its episode waits out the
-  air delay is left to the sweep, which searches it first once the delay is
-  over. A release that cannot be grabbed now — no slot, no room — leaves its
-  target due on the next sweep.
+  `via` is `rss`). A release that cannot be grabbed now — no slot, no room —
+  leaves its target due on the next sweep.
+- **Before the window opens.** A release that turns up while its episode or
+  movie waits for its window — the air delay, or the wait after it airs — is
+  not grabbed then, and the feeds look at it once. It makes its target due
+  once the window opens, if an automatic grab would take it then: one the
+  profile accepts, not blocked for the target, no extra, not published
+  before the target aired (of which the target says so, as of one open now),
+  one episode or one short run. The target says so — its search outcome
+  `seen`, the release, and when the window opens —, a due time its last
+  search set later is brought forward to then, and its misses before are
+  kept. Once the window is open, the next run of `rss-sync` — before it reads
+  the feeds —, `backlog-sweep` or `retry-failed`, whichever comes first,
+  searches the target before any other, with its typed search, and grabs as
+  the sweep grabs: the release seen before is among what it finds, and the
+  best of what is out then is taken (its `via` is `rss` from `rss-sync`'s
+  run, `sweep` from the others). A run takes them one at a time, each
+  claimed for ten minutes right before its search, so no other run — on any
+  replica — searches it meanwhile; a search cut short leaves it due again
+  once the claim is over, and a run that stops early leaves the rest
+  unclaimed, due to the next. The sweep's slices and the retries take such a
+  target no other way. A run takes at most ten of them, and `rss-sync` spends
+  at most five minutes of its run on them, so the feeds are read whatever
+  they take; the search is the sweep's, and counts against a source's whole
+  daily limit, as the sweep's do. Once grabbing stopped among them — no slot,
+  no room —, or every download slot is taken, a run claims no more of them:
+  they keep their mark for the next, and `rss-sync` reads no feed that run.
 - **A source that fails** or limits backs off as it does for any search
   ([its health](indexers-and-nzb#health-backoff-and-allowances)) and fails
   nothing: the other sources are read, and its cursor stays where it was.
@@ -851,8 +894,8 @@ the missing tab or a request's row.
 | `autoGrabNew` (`false`) | the **new things**: an episode that aired in the last `newWithinDays` days (`14`), of any tracked series; and what an approved request asked for — an episode a follow or a read of TMDB added after its series was first requested: every episode of a series a request made, its back catalogue too, and of a series acquire tracked before, the episodes TMDB lists after it was requested —, and a requested movie once it is out to watch at home |
 | `autoGrab` (`false`) | **everything missing**: the old backlog too — the import's episodes and movies, however long ago they aired |
 | `airTimes` (`tvmaze`) | not a switch of what: where the moment an episode airs comes from — TVmaze's public schedule, or `off`, the air date alone ([exact air times](#exact-air-times)) |
-| `airDelayAfterAirstampMinutes` (`60`, 0 to 1440) | how long an automatic grab waits after a broadcast ends, or after an episode streams, when its air time is known |
-| `airDelayHours` (`30`, 0 to 168) | how long an automatic grab waits after an air date — 00:00 UTC of the day TMDB dates — of an episode whose air time is not known, and after the day a requested movie comes out to watch at home. TMDB dates the day, not the hour: the window opens a day before an evening broadcast in the Americas reaches UTC. `0` grabs from the air date on |
+| `airDelayAfterAirstampMinutes` (`60`, 0 to 1440) | how long an automatic grab waits after a broadcast ends, or after an episode streams, when its air time is known — and after 03:00 in New York on its day, of an episode a service of the United States streams that TVmaze dates to the day alone: when most such services have put it out ([a release published too early](#a-release-published-too-early)) |
+| `airDelayHours` (`30`, 0 to 168) | how long an automatic grab waits after an air date — 00:00 UTC of the day TMDB dates — of an episode whose air time is not known — but, with TVmaze's air times, one a service of the United States streams (above) —, and after the day a requested movie comes out to watch at home. TMDB dates the day, not the hour: the window opens a day before an evening broadcast in the Americas reaches UTC. `0` grabs from the air date on |
 
 `autoGrab` keeps its meaning; with it on, `autoGrabNew` changes nothing. With
 `autoGrabNew` alone, the old backlog — what the import brought, and the
@@ -889,9 +932,9 @@ changed — its interval, or switched off — is left as it is.
 
 | Schedule | Every | Does |
 |---|---|---|
-| `backlog-sweep` | 30 minutes | searches ten due targets ([the sweep](#the-backlog-sweep)) — the new things first with `autoGrabNew` — and grabs what the policy allows |
-| `retry-failed` | 15 minutes | the same for targets whose searches found nothing or failed, once their backoff ran out |
-| `rss-sync` | 15 minutes | reads every source's newest releases, matches them to what is wanted and grabs what the policy allows ([the newest releases](#the-sources-newest-releases)) — nothing while nothing could be grabbed; in a worker of its own |
+| `backlog-sweep` | 30 minutes | searches ten due targets ([the sweep](#the-backlog-sweep)) — first those the newest releases named before their window opened, then the new things with `autoGrabNew` — and grabs what the policy allows |
+| `retry-failed` | 15 minutes | the same — first, as `backlog-sweep` does, those the newest releases named before their window opened — for targets whose searches found nothing or failed, once their backoff ran out |
+| `rss-sync` | 15 minutes | first searches, as the sweep does, the targets the newest releases named before their window opened, once it has — at most ten, in at most five minutes —, then reads every source's newest releases, matches them to what is wanted and grabs what the policy allows ([the newest releases](#the-sources-newest-releases)) — nothing while nothing could be grabbed; in a worker of its own |
 | `inventory-refresh` | 6 hours | reads TMDB for what runs, what ended (weekly) and the requested movies that wait (daily), at most 300 calls a run, a third kept for the series that ended or were never read ([TMDB, read again](#tmdb-read-again)), and then, outside that budget, the air times still due of every series an automatic grab may take at TVmaze, at most 2,000 calls a run ([exact air times](#exact-air-times)); in a worker of its own, which also reads every follow at once, every 15 minutes a request whose title TMDB could not be read for yet and a series whose air times TVmaze did not give, and makes a run two minutes after acquire starts |
 | `holdings-reconcile` | 6 hours | asks the catalog what the library holds ([what the library holds](#what-the-library-holds)); in a worker of its own |
 | `grab-recovery` | 1 hour | makes failed targets wanted again once their wait ran out, imports the grabs whose download finished unseen, and gives up stale grabs ([when a grab fails](#when-a-grab-fails)) |
@@ -1160,7 +1203,7 @@ own data, edited by admins only:
 | `PUT` · `DELETE` | `/api/download-clients/{id}` | replace · remove a client (`409` while downloads are in flight, and for a managed client) |
 | `GET` | `/api/download-clients/types` | the client types the gateway runs |
 | `POST` | `/api/download-clients/test` | reach a client through the gateway without saving it |
-| `GET` · `PUT` | `/api/settings/search` | the search and grab policy: `preferProtocol`, `storageFloorGb`, `maxConcurrentGrabs`, `autoGrab` (everything missing is grabbed on its own; `false` by default), `autoGrabNew` (the new things are; `false`), `newWithinDays` (how recently an episode aired to be new; `14`, 1 to 365), `airDelayHours` (how long an automatic grab waits after an air date when the air time is not known; `30`, 0 to 168), `airTimes` (where exact air times come from: `tvmaze`, the default, or `off`) and `airDelayAfterAirstampMinutes` (how long it waits after a broadcast ends or an episode streams; `60`, 0 to 1440) — see [what is grabbed on its own](#what-is-grabbed-on-its-own) —, and, read only, `airTimesStatus` `{on, running, read, unknown, pending, earlier, lastError, failingEnded, held, heldMoved, warning}`: how far TVmaze's air times are of the series that run, how many episodes of any series are held (after TMDB moved them, too), for how many series that ended TVmaze did not answer, and a warning when more than a third of the series that run are not known to TVmaze. A `PUT` is read over the policy stored: a field it does not name keeps its value; one switching `autoGrab` or `autoGrabNew` on while a series that runs is not read yet answers `409` `{message, confirm: "airTimes", airTimesStatus}`, until it is sent again with `?confirm=airTimes` |
+| `GET` · `PUT` | `/api/settings/search` | the search and grab policy: `preferProtocol`, `storageFloorGb`, `maxConcurrentGrabs`, `autoGrab` (everything missing is grabbed on its own; `false` by default), `autoGrabNew` (the new things are; `false`), `newWithinDays` (how recently an episode aired to be new; `14`, 1 to 365), `airDelayHours` (how long an automatic grab waits after an air date when the air time is not known — but of an episode a service of the United States streams, dated to the day alone, which opens `airDelayAfterAirstampMinutes` after 03:00 in New York on its day; `30`, 0 to 168), `airTimes` (where exact air times come from: `tvmaze`, the default, or `off`) and `airDelayAfterAirstampMinutes` (how long it waits after a broadcast ends or an episode streams; `60`, 0 to 1440) — see [what is grabbed on its own](#what-is-grabbed-on-its-own) —, and, read only, `airTimesStatus` `{on, running, read, unknown, pending, earlier, lastError, failingEnded, held, heldMoved, warning}`: how far TVmaze's air times are of the series that run, how many episodes of any series are held (after TMDB moved them, too), for how many series that ended TVmaze did not answer, and a warning when more than a third of the series that run are not known to TVmaze. A `PUT` is read over the policy stored: a field it does not name keeps its value; one switching `autoGrab` or `autoGrabNew` on while a series that runs is not read yet answers `409` `{message, confirm: "airTimes", airTimesStatus}`, until it is sent again with `?confirm=airTimes` |
 | `GET` · `PUT` | `/api/settings/requests` | how requests are taken: `autoApprove` (a request from someone who is not an admin is approved at once, by `autoApprove`; `false` by default — it awaits an admin's approval, and changes nothing until then) — see [approval](#approval) |
 
 Writes send the revision they were based on in `If-Match` and get `409` when it
@@ -1239,12 +1282,16 @@ Tabs:
   or `S04E07`, filterable by kind and air date, and shown a hundred at a time.
   Each row says its state in words — missing, on its way, needs attention —
   and why: not searched yet, found a release, nothing found and when it is
-  looked at again, search failed, no id a source accepts. One message strip
+  looked at again, search failed, seen in a source's newest releases — searched
+  first once its wait is over, the release and when on hover —, no id a source
+  accepts. One message strip
   says how many titles' holdings are unknown and why, in words, with **show
   them** and **ask the catalog again**; the catalog's own sentence and the item
   id are under its **details**. The header says what is grabbed on its own:
   everything missing, the new things (with the days that make an episode
-  new), or nothing, and how long after an air date. Admin actions: one action menu per row (**pick a release** — the
+  new), or nothing, and how long after it airs or its air date — of a
+  streamed episode dated to the day alone, after the hour most services of
+  its country put one out. Admin actions: one action menu per row (**pick a release** — the
   target's typed search, a season pack among them — and **grab now**), **grab
   all** per group, and **grab N selected** for the rows ticked; a toast says
   how many were queued and how many skipped.
