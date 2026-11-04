@@ -91,7 +91,7 @@ flowchart TB
 
 | Component | Role | Image | Port | Needs |
 |---|---|---|---|---|
-| `acquire` | primary | `ghcr.io/laedeli/acquire` | 8080 | Postgres, media storage (read-only, its arrivals writable when the chart runs clients), the downloads claim (read-only), the config key |
+| `acquire` | primary | `ghcr.io/laedeli/acquire` | 8080 | Postgres, media storage (read-only, its arrivals — and with `replace.enabled` the catalog's replace folder — writable when the chart runs clients), the downloads claim (read-only), the config key |
 | `download-gateway` | required | `ghcr.io/laedeli/download-gateway` | 8080 | nothing stored — clients are pushed to it at runtime |
 | `qbittorrent` | optional (`clients.qbittorrent.enabled`) | `ghcr.io/home-operations/qbittorrent` | 8080 | its configuration claim, its folder of the downloads claim, the platform VPN unless `vpn: false` |
 | `nzbget` | optional (`clients.nzbget.enabled`) | `ghcr.io/home-operations/nzbget` | 6789 | its configuration claim, its folder of the downloads claim |
@@ -209,6 +209,7 @@ The inputs, declared in the chart's `values.schema.json`:
 | `endpoints.allowInternal` | `false` | `ACQUIRE_ENDPOINT_ALLOW_INTERNAL` |
 | `downloadsRoot` | `/var/lib/katalog` | `ACQUIRE_DOWNLOADS_ROOT` |
 | `clients.qbittorrent.*`, `clients.nzbget.*` | off | the download clients the chart runs (see [download clients and the VPN](#download-clients-and-the-vpn)); their passwords are secret and generated |
+| `replace.enabled` | `false` | `ACQUIRE_REPLACE_ROOT` — with a download client the chart runs, acquire mounts the catalog's replace folder `.work/replace` of the media claim writable and replaces a held title's file when an admin asks ([replacing a held title's file](acquire#replacing-a-held-titles-file)). Needs the library's v2 layout, a catalog whose `replaceSource` lets acquire's service account replace a title's file — its setting `library.replace.clients` names `oidc.serviceClientId` — with the old file kept superseded, a key and only while the title is idle, and the folder writable for acquire's group as the arrivals are. Off: a pick with replace is refused, and one picked before ends, its copy deleted |
 
 Secret inputs are rendered into the Secret `acquire-secrets` and reach the
 containers through `secretKeyRef` only: no value appears in a Deployment.
@@ -247,7 +248,7 @@ platform from them and nowhere else:
 | `zaentrum.issuerHostAliasIP` | a host alias resolving the issuer's host to that address, on both |
 | `zaentrum.events.brokers`, `zaentrum.events.topicPrefix` | `KAFKA_BROKERS` and `KAFKA_TOPIC_PREFIX` on both; acquire's consumer group is the prefix without its trailing dot, then `-acquire`, and a second group, that id followed by `-catalog`, reads the catalog's `catalog.item.discovered` and `catalog.item.removed` |
 | `zaentrum.events.tlsSecret` | mounted at `/etc/kafka-cert`: acquire reads it as `KAFKA_CERT_DIR`, the gateway as `KAFKA_TLS_CERT`, `KAFKA_TLS_KEY` and `KAFKA_TLS_CA`. Empty means plaintext brokers: nothing is mounted, acquire gets an empty `KAFKA_CERT_DIR` and the gateway no TLS files |
-| `zaentrum.media.claimName` | mounted read-only into acquire at `/var/lib/katalog`; when the chart runs download clients, its arrivals `.work/incoming` writable on top, for the copies. No client mounts it |
+| `zaentrum.media.claimName` | mounted read-only into acquire at `/var/lib/katalog`; when the chart runs download clients, its arrivals `.work/incoming` writable on top, for the copies, and with `replace.enabled` the catalog's replace folder `.work/replace` too. No client mounts it |
 | `zaentrum.vpn.proxy` | the platform VPN's SOCKS5 proxy, `socks5h://host:port`, or empty without a VPN: qBittorrent goes through it with `vpn: true`, which needs it |
 | `zaentrum.imagePullSecrets` | the pull secrets of both pods |
 | `zaentrum.partOf` | the `app.kubernetes.io/part-of` label |
@@ -290,7 +291,7 @@ metadata:
   namespace: zaentrum
 spec:
   chart:
-    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.4/acquire-0.6.4.tgz
+    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.5/acquire-0.6.5.tgz
     # digest: sha256:…           # optional: the archive digest the release names
   values:
     endpoints:
@@ -664,6 +665,17 @@ grabs, within the storage floor and the downloads at once, as ever. Until
 then its search outcome is `seen` (the missing tab: seen in a source's newest
 releases), its misses kept. `rss-sync` spends at most five minutes of a run
 on those searches, ten targets at most, and reads the feeds after.
+
+**To 0.6.5.** Migration 044 runs at start: a grab can name the held title
+whose file it replaces. Nothing else changes until an admin picks a release
+with `replace` for a target the library holds already ([replacing a held
+title's file](acquire#replacing-a-held-titles-file)), and only where
+`replace.enabled` is on (off by default) and the catalog lets acquire's
+service account replace a title's file: its setting
+`library.replace.clients` names `oidc.serviceClientId`, a catalog that
+keeps the old file superseded, replaces only with a key and while the
+title is idle. Upgrade the catalog first: against an older one, a replace
+waits, and ends after 72 hours with its copy deleted.
 
 ### Moving an existing deployment to the chart
 
@@ -1062,6 +1074,7 @@ these from its values and the platform's.
 | `ACQUIRE_DOWNLOADS_ROOT` | where finished downloads are visible to acquire when a client names no folder of its own |
 | `ACQUIRE_MANAGED_CLIENTS` | the download clients the deployment runs, stored as managed clients at start (see [what acquire does with them](#what-acquire-does-with-them)) |
 | `ACQUIRE_ARRIVALS_ROOT` | the library's arrivals, writable: finished downloads outside it are copied in before the hand-over (see [from download to library](#from-download-to-library)) |
+| `ACQUIRE_REPLACE_ROOT` | the catalog's replace folder (`.work/replace`), writable: where the copy of a grab that replaces a held title's file waits for the catalog's `replaceSource` (the chart's `replace.enabled`) |
 | `ACQUIRE_DOWNLOADS_RESERVE` | bytes kept free on the downloads volume (see [room on it](#room-on-the-downloads-volume)) |
 | `ACQUIRE_CONFIG_KEY`, `ACQUIRE_CONFIG_KEY_PREVIOUS` | credential encryption (above) |
 | `ACQUIRE_ENDPOINT_DENY` | hosts acquire must never be pointed at (below) |
