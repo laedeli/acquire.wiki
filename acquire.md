@@ -15,7 +15,7 @@ that asks it for a page to the portal (see [the console](#the-console) and
 
 A request is a **WantedItem**. A request for a series or a movie with a TMDB
 id **follows** its title ([below](#a-request-that-follows-its-title)); one
-without — a title typed by hand, a release grabbed from the search tab that
+without — a title typed by hand, a release grabbed from the search view that
 no request covers — is a request of its own, and its `status` walks a small
 state machine:
 
@@ -76,7 +76,7 @@ week on, and its request says on which day.
   with it (`13 episodes: 6 in the library, 2 on the way, 1 missing, 4 not
   aired yet; next S01E10 on 2026-10-30`). Its episodes are grabbed as targets:
   on their own with [`search.autoGrabNew`](#what-is-grabbed-on-its-own), or
-  from the missing tab. It is **fulfilled** once TMDB says the series has
+  from the missing view. It is **fulfilled** once TMDB says the series has
   ended and the library holds every monitored episode.
 - **A movie request** is its movie's target, wanted from the start and
   searched from its release on, as TMDB's release dates say: its first
@@ -105,8 +105,8 @@ monitoring, its seasons, its episodes, what the sweep does with it. One it
 does not track is made, monitored and followed by nobody: TMDB is read only
 for what it says of it — its ids, its names, its countries, how many seasons
 it lists, a movie's release dates —, no episode is made, and nothing of it is
-searched, missing or grabbed, from the missing tab neither. The request says
-so. An admin approves or declines it in the requests tab
+searched, missing or grabbed, from the missing view neither. The request says
+so. An admin approves or declines it in the requests view
 (`POST /api/wanted/{id}/approve`, `/decline`); approved, it is followed and
 its episodes are made. A decision is taken on the request as the admin saw
 it — awaiting, or what the call names (`{"from": "declined"}` approves a
@@ -198,7 +198,7 @@ Grabs come from seven places:
   ([the newest releases](#the-sources-newest-releases));
 - a **request that follows its movie**: its **find & grab**, **releases** and
   **magnet** grab the movie's target ([above](#a-request-that-follows-its-title));
-- the console's **missing** tab: **grab now** in a row's action menu, **grab
+- the console's **missing** view: **grab now** in a row's action menu, **grab
   all** on a season's group, or **grab N selected** for the rows ticked — a
   search and grab of the best release an automatic grab may take,
   queued and done one at a time by acquire's grab worker. While as many
@@ -208,7 +208,7 @@ Grabs come from seven places:
 - **pick a release** in a row's action menu: the target's typed search, each
   release saying what it holds; the one picked is grabbed for every wanted
   target it covers;
-- the **search** tab: a release whose name holds episodes of a tracked series
+- the **search** view: a release whose name holds episodes of a tracked series
   is grabbed for that series' targets. One of a series acquire does not track,
   or of several, is refused rather than filed as a movie request — and so is
   one that names a tracked series (and its year, when it names one) but no
@@ -217,7 +217,7 @@ Grabs come from seven places:
   library holds already, which replaces the file it holds and keeps the title
   ([replacing a held title's file](#replacing-a-held-titles-file)).
 
-An automatic grab — the sweep's, a newest release's, and the missing tab's
+An automatic grab — the sweep's, a newest release's, and the missing view's
 **grab** — takes a release only when it holds the episode alone, or one run of
 at most ten episodes in a row, every one of them missing: tracked, aired,
 monitored, wanted or failed, not reserved by another grab, not left for
@@ -232,7 +232,7 @@ it.
 stateDiagram-v2
     [*] --> wanted
     wanted --> grabbed: grab handed to a client
-    failed --> grabbed: grabbed again from the missing tab
+    failed --> grabbed: grabbed again from the missing view
     failed --> wanted: its wait ran out (grab-recovery), up to five times
     grabbed --> downloaded: download completed
     grabbed --> failed: download failed
@@ -264,7 +264,7 @@ stateDiagram-v2
   The release is blocked for it, so the next grab picks another, and it is
   wanted again after a wait ([when a grab fails](#when-a-grab-fails)). A
   failed target is still missing and can be grabbed again from the missing
-  tab at any time; the sweep leaves it until its wait ran out.
+  view at any time; the sweep leaves it until its wait ran out.
 
 ### When a grab fails
 
@@ -273,11 +273,11 @@ hours, twelve after a second failure, then a day and two days, the releases
 that failed it blocked for it (for two weeks): the next grab takes another.
 After the fifth failure in a row it stays failed, and its detail says so
 (`failed 5 times, not tried again on its own: …`), for someone to look at; a
-grab from the missing tab still takes it, and holding it ends the count.
+grab from the missing view still takes it, and holding it ends the count.
 
 Nothing else fails a target. A grab that cannot happen leaves it wanted
 ([a grab bound to targets](#a-grab-bound-to-targets)). **Cancelling** a target
-grab's download in the downloads tab gives the grab up at once: its targets
+grab's download in the downloads view gives the grab up at once: its targets
 are wanted again with the release blocked for them, and a hand-over still
 waiting for the catalog stops, its copy deleted. A grab in flight that
 **nothing is heard of for two days** — no event of its download, no import
@@ -320,7 +320,7 @@ that job id.
 it forgot: NZBGet numbers its downloads from 1 again when it restarts with an
 empty history, which releasing every imported download leaves it. A job id
 names the newest grab handed to it, on that client. A new download on an id
-takes over the old one's row in the downloads tab, counts against the
+takes over the old one's row in the downloads view, counts against the
 downloads at once until a row of its own shows, and its import takes over the
 old one's once that is done; one still running is not replaced, and the new
 download waits, downloaded and saying so, until the grab recovery queues its
@@ -443,7 +443,7 @@ a copy of the catalog:
   episodes derived, after a follow or a read of TMDB added targets, after a
   hand-over the catalog answered "held already" or
   that held a file of several, and on **ask the catalog now** in the missing
-  tab (`POST /api/holdings/reconcile`). The reconcile runs in a worker of its
+  view (`POST /api/holdings/reconcile`). The reconcile runs in a worker of its
   own; the event that asks for it waits for nothing.
 - **Between runs, the catalog's events.** `catalog.item.discovered` and
   `catalog.item.packaged` hold the target their identities name — an episode
@@ -457,8 +457,8 @@ a copy of the catalog:
 - **Holdings unknown.** Until a title's holdings are known — never reconciled,
   or the catalog cannot answer — its targets are **holdings unknown**: not
   missing, not swept, and never grabbed automatically, because nothing says
-  they are not on disk. The missing tab says how many titles that leaves out
-  and why; the series tab marks each one. So is a target a follow or a read
+  they are not on disk. The missing view says how many titles that leaves out
+  and why; the series view marks each one. So is a target a follow or a read
   of TMDB added since its title's holdings were last learned, until the
   reconcile that addition asks for: the library may hold that episode
   already.
@@ -629,7 +629,7 @@ The sweep **grabs only what the search and grab policy lets it**: with
 `search.autoGrab` everything it finds, with `search.autoGrabNew` the new
 things alone ([what is grabbed on its own](#what-is-grabbed-on-its-own)). Both
 are off by default: then it only searches, and missing episodes are grabbed
-from the missing tab. It grabs the best release an automatic grab may take of
+from the missing view. It grabs the best release an automatic grab may take of
 each target it may grab and found releases for — never one whose holdings are
 unknown, and only while a download slot is free (the downloads in flight the
 gateway reports, the grabs handed over it has not reported yet, and the grabs
@@ -895,7 +895,7 @@ Of a release of several episodes, the last of them to air tells. Such a
 release is skipped with its reason — `published before the episode aired
 (published 2026-10-24 01:20 UTC; S01E01 aired 2026-10-24 01:00 UTC, a
 broadcast until 02:00 UTC): most likely a fake` —, never blocked: the day it
-is told by may be a guess. A grab now in the missing tab says so instead of
+is told by may be a guess. A grab now in the missing view says so instead of
 "no releases", the feeds note it on the episode, and a person may still pick
 the release in the picker. A broadcast whose air time is known or estimated
 is grabbed `search.airDelayAfterAirstampMinutes` (`60`) after it ended, and
@@ -1018,7 +1018,7 @@ RSS feed — and matches them to what is wanted:
 Two switches of the search and grab settings say what the sweep and the
 sources' newest releases grab on their own; both are off by default, and then
 nothing is grabbed on its own — the sweep searches, and grabs are asked for in
-the missing tab or a request's row.
+the missing view or a request's row.
 
 | Setting | Grabs on its own |
 |---|---|
@@ -1031,7 +1031,7 @@ the missing tab or a request's row.
 `autoGrab` keeps its meaning; with it on, `autoGrabNew` changes nothing. With
 `autoGrabNew` alone, the old backlog — what the import brought, and the
 episodes of a tracked series from before it was requested — is searched and
-waits for the missing tab. What the library held once is not one of the new
+waits for the missing view. What the library held once is not one of the new
 things any more: a deletion, or a reconcile that missed it, does not have it
 grabbed again on its own. Either way an automatic grab takes only what it may
 ([a grab bound to targets](#a-grab-bound-to-targets)), within the storage floor
@@ -1052,7 +1052,7 @@ and the downloads at once, and never:
   the import says is anime or daily, one TMDB files as animation from Japan
   (numbered by an absolute episode number) or as a talk or news show (named
   by its date), one with a season of more than 100 episodes. It is searched,
-  its request says so, and its episodes are grabbed from the missing tab.
+  its request says so, and its episodes are grabbed from the missing view.
 
 ## Schedules
 
@@ -1216,7 +1216,7 @@ waits for you under *waiting*.
 
 ### In the console
 
-The **subtitles** tab is a worklist that opens on what needs you. One status
+The **subtitles** view is a worklist that opens on what needs you. One status
 per title and language, in words — *has subtitles* ("came with the file",
 "added by acquire · matches this file", "added by acquire · in Traditional
 characters"), *on its way* (in today's downloads, or asked for), *waiting*
@@ -1234,10 +1234,10 @@ today (for example "English 94% · German 40% · Chinese 13% · 9 downloads left
 today"), which it leaves out while the day's count isn't known; how many
 automatic downloads were used today, the account's count and where the
 languages are set are under its **details**. Every name, number and setting
-on the tab is read from the configuration and the account when it is shown —
+in the view is read from the configuration and the account when it is shown —
 the source's name too, which the API gives.
-With nothing set up and nothing done, the tab says so once, in its empty
-state, with **open settings**.
+With nothing set up and nothing done, the view says so once, in its empty
+state, with **open settings** for an admin.
 
 Rows are grouped by series and season, movies in a group of their own. Each
 row has one action menu — **pick a version**, **preview**, **details**,
@@ -1370,9 +1370,28 @@ signs the user in again. acquire has no sign-in, no OIDC client and no page of
 its own. **Realm roles come from the ACCESS token** — the ID-token profile
 carries none, so reading it makes every user look like a non-admin.
 
-Each tab has a hash route inside the app's route —
-`/portal/app/acquire#/requests`, `#/downloads` and so on — which the launchpad
-tiles open.
+Each view has a hash route inside the app's route —
+`/portal/app/acquire#/requests`, `#/downloads` and so on. The portal's home
+page has one tile for the app, which opens the console on its first view,
+**requests**; an address that names no view opens it too.
+
+The views are listed down the side, in the design system's side navigation
+and app layout, in three groups: **work** — requests, downloads, missing,
+series, subtitles —, **find** — search, discover — and **setup** — search
+sources, clients, settings. Setup is an admin's: for anyone else the group is
+left out, and a setup address opens the first view in its place. Requests and
+downloads carry a number: how many requests there are, and how many downloads
+are downloading or queued. The frame follows the room the console has, not
+the window: with less than 840 pixels to itself the list shrinks to its
+icons, each with its name under the pointer and on keyboard focus, and with
+less than 600 the views open as a menu from the app's name, in a button
+across the top of the console.
+
+The list stays in place while the view scrolls beside it. That takes a
+height, and the portal's page gives an app none, so the console takes the
+height the window has left under what stands above it — never less than
+20rem, below which the page scrolls. A host that gives the console a height
+is filled instead.
 
 A browser that asks acquire itself for a page — `/`, or any other path the
 standalone console of earlier versions answered — gets a `302` to
@@ -1383,7 +1402,9 @@ Without `ACQUIRE_PLATFORM_URL` the redirect goes to the portal's root,
 `/portal/`, on the host the browser asked. Unknown `/api/` paths, missing files
 of the bundle and other methods are a `404`, never a redirect or a page.
 
-Tabs:
+The views, in the navigation's groups.
+
+**work**:
 
 - **requests** — status pill, chosen release, and a live progress bar with speed,
   ETA and the client's own state inline. A request that follows a series is
@@ -1395,16 +1416,15 @@ Tabs:
   *awaiting*, and says what that changes — of a title acquire tracks,
   nothing; of one it does not, that nothing of it is searched or grabbed
   until then —; a declined one is *declined*. Under each, a line says how it
-  is grabbed: on its own, or by an admin on its row or in the missing tab,
+  is grabbed: on its own, or by an admin on its row or in the missing view,
   and why — grabbing on its own off in settings, a movie in cinemas only, an
   anime or a daily show. Admin actions per row:
   **approve** and **decline** (a request awaiting approval; **approve** a
   declined one), **find & grab** (automatic pick), **releases** (interactive
   search — see below), **magnet** (paste a magnet/`.torrent` URL) — none for
   a series request, whose episodes are grabbed one by one — and **remove**.
-- **series** — every tracked series: held of its episodes, missing and on
-  their way, or *holdings unknown* until the catalog has said what it holds;
-  a series a request follows is marked *requested*.
+- **downloads** — every client job with progress and telemetry, pause/resume/
+  cancel, under per-client health chips (speed, free disk, active news servers).
 - **missing** — the backlog as a worklist. Tabs with counts filter it:
   *missing* (all of it), *on their way* (queued, grabbed, downloaded, waiting
   for the catalog), *needs attention* (the last grab failed, with the reason),
@@ -1416,7 +1436,7 @@ Tabs:
   and why: not searched yet, found a release, nothing found and when it is
   looked at again, search failed, seen in a source's newest releases — searched
   first once its wait is over, the release and when on hover —, no id a source
-  accepts. One message strip
+  accepts. One banner
   says how many titles' holdings are unknown and why, in words, with **show
   them** and **ask the catalog again**; the catalog's own sentence and the item
   id are under its **details**. The header says what is grabbed on its own:
@@ -1427,17 +1447,24 @@ Tabs:
   target's typed search, a season pack among them — and **grab now**), **grab
   all** per group, and **grab N selected** for the rows ticked; a toast says
   how many were queued and how many skipped.
+- **series** — every tracked series: held of its episodes, missing and on
+  their way, or *holdings unknown* until the catalog has said what it holds;
+  a series a request follows is marked *requested*.
 - **subtitles** — subtitles from OpenSubtitles.com in the configured
   languages, a worklist that opens on what needs you: tabs with counts (*needs attention*, *not
   found*, *waiting*, *on its way*, *with subtitles*), a language facet, rows grouped
   by series and season, **pick a version**, **preview**, **details** and
   **remove** per row, and **find German for N selected** (see
   [subtitles](#in-the-console)).
-- **downloads** — every client job with progress and telemetry, pause/resume/
-  cancel, under per-client health chips (speed, free disk, active news servers).
+
+**find**:
+
 - **search** — free-text search across the sources, scoped to some of them if
   wanted, with every release scored and grabbable.
 - **discover** — TMDB search + request; in-library titles are marked.
+
+**setup**, for admins:
+
 - **search sources** — add, edit, test, enable and remove newznab/torznab
   sources; their caps, today's usage against their limits, and their health.
 - **clients** — the download clients: add, edit, test, enable and remove, with
@@ -1458,20 +1485,36 @@ Tabs:
   profile.
 
 On **requests** and **search**, admins see what setup still needs, with a link
-to the tab that fixes it.
+to the view that fixes it.
 
-To look at a view on made-up data — for design work and screenshots —
-`npm run harness` in `web/` serves the missing tab at `http://127.0.0.1:5199/`
-on an invented backlog of 2,500 rows across 120 series (`?scenario=backlog`,
-`empty`, `unknown` or `error`; `&admin=0` for a non-admin), and the subtitles
-tab with `?view=subtitles` on an invented library of 48 series and 60 movies in
-three languages (`&scenario=library`, `calm` — nothing needs attention —,
-`off` — no account —, `unset` — the library's rows, and no API key — or
-`error`; `&tab=notfound&language=de&q=harbour` to open
-on a tab, a language and a search; `&picker=1` to open **pick a version** on
-the first row), and the settings view with `?view=settings` on the same
-library; `&zh=hans` makes the languages English, German and Chinese
-(Simplified). The harness is not part of the console's build.
+To look at the console on made-up data — for design work and screenshots —
+`npm run harness` in `web/` serves two pages at `http://127.0.0.1:5199/`.
+Neither is part of the console's build.
+
+`/shell.html` is the whole console in a page that stands in for the portal
+shell's: a top bar that sticks, a padded column of 1200 pixels at the most
+and a plain section around the console, none of them with a height. Every
+view opens on invented data, answered where the console fetches it. A grab
+and a find are queued in that data and saved settings answer what was sent;
+any other write is accepted and changes nothing, and the live stream stays
+silent. A view opens by its address (`/shell.html#/missing`). `?admin=0` is someone who is
+not an admin; `?config=slow` hands the console its role two seconds late and
+`?config=fail` never; `?subtitles=off` (or `calm`, `unset`, `error`) gives
+the subtitles view another of the libraries below; `?host=height` and
+`?host=area` are a shell that gives the console a height of its own, or
+everything under its top bar.
+
+`/` is one view alone, as wide as it is beside the list of views: the missing
+view on an invented backlog of 2,500 rows across 120 series
+(`?scenario=backlog`, `empty`, `unknown` or `error`; `&admin=0` for a
+non-admin), and the subtitles view with `?view=subtitles` on an invented
+library of 48 series and 60 movies in three languages (`&scenario=library`,
+`calm` — nothing needs attention —, `off` — no account —, `unset` — the
+library's rows, and no API key — or `error`;
+`&tab=notfound&language=de&q=harbour` to open on a tab, a language and a
+search; `&picker=1` to open **pick a version** on the first row), and the
+settings view with `?view=settings` on the same library; `&zh=hans` makes the
+languages English, German and Chinese (Simplified).
 
 The **release picker** (`releases`) runs the same search auto-grab uses but
 shows the ranked candidates — protocol, source, size, seeders and *why* each was
