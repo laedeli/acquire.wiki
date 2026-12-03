@@ -291,7 +291,7 @@ metadata:
   namespace: zaentrum
 spec:
   chart:
-    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.7/acquire-0.6.7.tgz
+    ref: https://github.com/laedeli/acquire/releases/download/chart-acquire-0.6.8/acquire-0.6.8.tgz
     # digest: sha256:…           # optional: the archive digest the release names
   values:
     endpoints:
@@ -699,6 +699,16 @@ whole area under its top bar has it reach the window's edges. In a portal
 that keeps a column around hosted apps it stands in that column without a
 line around it.
 
+**To 0.6.8.** Migration 065 runs at start: a search source can be a site
+definition. Nothing else changes until an admin adds one in the console
+(search sources → add from a site definition): what such a source may reach
+(public addresses only), how its settings and secrets are kept, its bounds
+and when it turns itself off are in [site
+definitions](indexers-and-nzb#site-definitions). **Before rolling acquire
+back to an earlier version, turn every definition source off**: an earlier
+version reads them as newznab sources ([rolling
+back](indexers-and-nzb#rolling-back)).
+
 ### Moving an existing deployment to the chart
 
 If acquire already runs from manifests you applied and was installed in the
@@ -1049,8 +1059,8 @@ the manifests yourself, create:
 | `acquire-opensubtitles` | `username`, `password`, `api-key` | `OPENSUBTITLES_USERNAME`, `OPENSUBTITLES_PASSWORD`, `OPENSUBTITLES_API_KEY` (optional mounts; subtitles are off without them) |
 | `kafka-mtls` | `user.crt`, `user.key`, `ca.crt` | created by the core deploy |
 
-Nothing else: search source keys and download client passwords are **not**
-deployment secrets. They are entered in acquire's console and stored in its
+Nothing else: search source keys (and a site definition's passwords, cookies
+and keys) and download client passwords are **not** deployment secrets. They are entered in acquire's console and stored in its
 database, encrypted. The one exception is the download clients the chart runs:
 their passwords are inputs of the chart (see
 [credentials and access](#credentials-and-access)), and acquire stores them
@@ -1058,8 +1068,9 @@ from there.
 
 ### ACQUIRE_CONFIG_KEY
 
-The key that encrypts every credential acquire stores — search source API keys,
-download client passwords and tokens, and the full release links grabs keep.
+The key that encrypts every credential acquire stores — search source API keys
+and the secret settings of sources from a site definition, download client
+passwords and tokens, and the full release links grabs keep.
 It is 32 random bytes, base64:
 
 ```bash
