@@ -733,7 +733,20 @@ and is tried again, a minute after the first failure and up to an hour apart.
 For the clients the deployment runs, acquire then releases the download in
 the client, through the client's own API — an NZB right after its verified
 copy, a torrent once qBittorrent stopped it at its seeding goal, removed with
-its data. acquire never moves or deletes a client's files itself.
+its data. acquire never moves or deletes a client's files itself. The client
+for torrents signs acquire in as its version answers: before 5.2.0 with 200
+and a word, from 5.2.0 on with 204 and no body; a wrong user name or password
+(200 "Fails." before, 401 since) and a banned address (403) are said as
+refusals. A release the client keeps refusing — its sign-in, or another
+answer of 4xx — is asked for 24 times, a minute apart at first, then up to an
+hour, and then given up on: the download's row in the console's downloads
+says *not released* and why, as do the import's record and the history, and
+the download is the admin's to remove in its client by hand. A client that
+can't be reached, or answers 5xx, counts no try: it is asked again for as
+long as it takes, a quarter of the import's age apart (six hours at the
+most). A torrent still
+fetching its metadata an hour after it started reads *stuck* in the
+console's downloads, with what to do: cancel it and grab another release.
 
 ### TMDB, read again
 
@@ -1688,6 +1701,21 @@ the library holds, or one declined, is refused `409`, which the app shows as
 the addon's refusal. A request acquire's database does not keep is a `500`
 that says so.
 
+**Withdraw.** A person who asked for a title not in the library is offered
+**withdraw** on its page, asked first (*Take back your request for …? It
+stays while others still ask for it.*); the console takes it as
+`POST /api/wanted/{id}/withdraw`, for the caller's own ask. It takes back
+that person's ask alone: they are no longer among its askers, their requests
+page no longer lists it, and they are not told when it is ready. The request
+stays while anyone else still asks for it, and an admin sees who still does;
+once nobody does and nothing was grabbed for it — no grab of its own, no
+grab of its title since it was made, not fulfilled, and not declined — it
+ends, as an admin's removal ends it, and its follow with it. A declined
+request stays declined when its last asker leaves it: asking again is no
+way past an admin's word. One who did not ask is
+refused `409`, a title nobody asks for `404`. The log says that an ask was
+taken back, never by whom.
+
 A request from the apps by anyone but an admin **awaits an admin's
 approval**, whatever `requests.autoApprove` says; an admin's is approved at
 once, as in the console. `ACQUIRE_USER_ROLE` and `ACQUIRE_ADMIN_ROLE`
@@ -1704,12 +1732,37 @@ library*: search and the titles alike leave it out, its page offers no
 the library partly holds can't be asked for in the apps yet; the console
 asks for it.
 
-A title reads in one of five **states**, on a card's badge, a page's status
+A title reads in one of seven **states**, on a card's badge, a page's status
 and a row's: **in library** (green; *in the library*, success), **asked
 for** — awaiting an admin's approval (blue; *waiting for approval*, neutral)
-or approved (blue; *asked for*, information) —, **on its way** (blue;
-downloading or packaging, or a series with episodes on the way; information)
-and **declined** (amber; warning). A card or a row of a title the library
+or approved (blue; *being looked for*, information) —, **on its way** (blue;
+its movie grabbed, downloading, or a series with episodes on the way;
+information), **preparing** (blue; *being prepared*, information: its movie
+downloaded and handed to the library, not yet playable), **failed** (amber;
+error: its movie's download failed) and **declined** (amber; warning).
+
+**How far.** A request says how far it is in a requests row's note, in the
+library title's section (*how far*) and on its page (*how far*, *speed*): for
+a series, how many of its episodes the library holds (*3 of 10 episodes
+there*); for a download under way, as its client last reported it, how much
+is done (*62 %, 1.4 of 2.2 GB*), the speed (*12 MB/s*, or *stalled* while it
+reports nothing coming in) and the time left (*about 4 minutes left*), or
+*waiting in the download queue*; for one that failed, why, in acquire's own
+words (*the download failed; tried again later*), never a client's message.
+A report older than two minutes — the gateway asks each client every five
+seconds — gives no speed and no time left: the share done stays, and the
+speed reads *no report for 10 minutes*. What a client does not report is
+left out, never worked out: the client
+for torrents reports all three; the client for usenet the share and the
+speed, and the gateway works the time left out from what remains while the
+speed is above nothing; the client for direct links the share and the speed,
+no time left; one adapter reports nothing yet. Every part is
+kept whole within the note's 80 characters and a page fact's 40: one that
+does not fit is left out, and an admin's row ends with who asked, as far as
+it fits. The page's first fact (*kind*) says the kind, year and length on
+one line (*film · 2010 · 14 min*).
+
+A card or a row of a title the library
 holds opens the app's own title page, by the catalog's id of it; any other
 opens acquire's page of the title. acquire knows the catalog's ids from its
 list of what the library holds (`katalog-api` holdings, read at the start and
@@ -1738,7 +1791,8 @@ is TMDB's name of it — never the words a request was made with, which are
 its writer's, while the apps show the title to everyone who asked and to the
 admins. A request that names a TMDB id keeps TMDB's name, year and poster of
 the title, read as it is made, from the console too (five seconds at the
-most). Only where TMDB can't say then — off, failing, slower, not knowing
+most); asking again for a request that follows its title answers it as it
+is kept, without reading TMDB. Only where TMDB can't say then — off, failing, slower, not knowing
 the id, or naming it with nothing to show — are the caller's words kept,
 as theirs (`title_source`). Such a request is called by TMDB's name once
 TMDB gives one (read through acquire's cache of TMDB's details, three
@@ -1746,8 +1800,22 @@ seconds at the most on the requests page); until then its row shows the
 words to their writer alone, and anyone else — one who asked after, an
 admin — reads *A title you asked for* or *A title someone asked for*, with
 no year and no poster. A request from before acquire kept where its words
-came from shows them to its writer (`requested_by`) and to the admins, as
-the console does.
+came from shows them to its writer (`requested_by`) and to the admins.
+
+The console follows the same rule: its list of requests (`GET /api/wanted`)
+and what asking again answers (`POST /api/wanted`) show such a request's
+words, year and poster to its writer and to the admins; anyone else reads
+TMDB's name of the title once TMDB gives one (three seconds at the most),
+else *A title you asked for* or *A title someone asked for*, with no year
+and no poster. A title such a request makes acquire track is called *A
+title someone asked for* until TMDB is read for it, so the series, missing
+and calendar views never show the words either; a title made so before is
+renamed at start, by TMDB's name where TMDB names it and by those words
+otherwise (TMDB failing leaves it for the next hour). A client job grabbed
+for a request is named by the release, else by TMDB's name, else by the
+request's id; a download named by a person's words, as a job grabbed before
+was, reads *A title someone asked for* in the event stream, and in
+`GET /api/downloads` to anyone but its writer and the admins.
 
 Every text an answer or a notice gives is plain text: whitespace run
 together, control characters and the bidirectional formatting characters
@@ -1776,14 +1844,17 @@ posted. Where TMDB has none (off, not knowing the id, a name with nothing to
 show), the writer is told with their words and anyone else with *A title you
 asked for*. Where TMDB fails or is slow, the notice waits for it — no try
 counted — for seven days after it was made at the most, and is posted so
-then.
+then. A pass reads TMDB once for a title (three seconds at the most): where
+that read fails, the title's other notices in the pass wait without reading
+it again.
 
 Posting is at least once: a post whose answer is lost on the way (acquire
 stopped, the call timed out) is posted again. A replica claims a batch for
 five minutes under a claim of its own, holds each notice again just before it
 posts it, and records what became of it only while its claim still holds the
 notice: a replica whose lease ran out, and another claimed the batch since,
-posts and records nothing. The leases are read on each replica's clock, so
+posts and records nothing. A notice is made, and its age read, by the clock of the replica that
+makes it, never the database's. The leases are read on each replica's clock, so
 one replica at a time posts a notice while their clocks agree within the
 lease. portal-api's `429` is tried again when its `Retry-After` says, an hour
 at the most (a wait that is no whole number of seconds is none), and is no

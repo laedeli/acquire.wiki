@@ -774,6 +774,12 @@ A request made before keeps the words it was made with: the apps show them
 to its writer and to the admins, and anyone else who asked for it reads
 neutral words until TMDB names the title.
 
+**To 0.6.15.** Migration 066 runs at start and only adds columns: an import
+records what each of its steps took (`copy_ms`, of it `sync_ms` waiting for
+the storage, `check_ms`, `handover_ms`, `release_ms`) and how far its copy is
+(`bytes_copied` of `bytes_total`). Imports from before read `NULL` and `0`.
+Nothing to set.
+
 ### Moving an existing deployment to the chart
 
 If acquire already runs from manifests you applied and was installed in the
@@ -926,11 +932,16 @@ says what failed and when acquire tries next. A good copy is not written
 twice. A refusal by the catalog fails the request, as before. The work is kept
 in acquire's database (`imports`), so a restart picks it up where it stopped.
 
-A copy is synced to disk every 64 MiB on its way, not only at its end. Written
+A copy is synced to disk on its way, not only at its end. Written
 to network storage, the pages a copy has not written yet count against the
 memory of acquire's container, and a file of several gigabytes copied while the
 storage is busy would otherwise pile them up until the container is killed for
-memory. A copy killed outright (its pod lost, or killed for memory) leaves its
+memory. Each sync runs beside the write, every 32 MiB: the copy goes on
+writing while the storage takes what came before, and waits only once another
+32 MiB are written, so at most 64 MiB are unwritten at a time, as before; the
+read of the download runs up to two chunks of 2 MiB ahead of the write. The import's record says
+what each step took and how far the copy is (`imports`: `copy_ms`, `sync_ms`,
+`check_ms`, `handover_ms`, `release_ms`, `bytes_copied` of `bytes_total`). A copy killed outright (its pod lost, or killed for memory) leaves its
 temporary dot file behind and is copied again once its claim runs out (an
 hour); acquire removes such a temporary file — named `.<file>.<token>.copying`,
 under `.work/incoming/acquire/` alone — once nothing has written it for two
