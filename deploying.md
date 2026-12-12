@@ -780,6 +780,39 @@ the storage, `check_ms`, `handover_ms`, `release_ms`) and how far its copy is
 (`bytes_copied` of `bytes_total`). Imports from before read `NULL` and `0`.
 Nothing to set.
 
+A movie a request TMDB never named fetches goes to the catalog named by its
+release, no longer by the words the request was made with. So does a movie of
+a request made before 0.6.14, which does not record where its words came
+from, even where it has a TMDB id: its words may be its writer's, so the
+catalog gets the release's name and year as the hint, and the TMDB id as
+before, by which it matches the title first. A library item named so before
+keeps its name until the catalog finds the title's real name.
+
+Migration 032 runs at start and only adds: the columns a request a rule
+approved keeps (`rule_name`, `rule_max_seasons`, `rule_max_size_mb`,
+`rule_max_resolution`, `wait_reason`) and the table `rule_approvals`. An admin
+may set rules that approve requests without waiting for an admin
+([approved by a rule](acquire#approved-by-a-rule)). There is no rule
+after the upgrade, so every request waits as before, and
+`requests.autoApprove` does what it did.
+
+Going back to an earlier version keeps the new columns and table, unread.
+That version knows no rules: the first time its console saves the request
+settings, the rules are gone, and must be set again after the next upgrade.
+A request a rule approved stays approved, and that version no longer holds it
+to its rule: its automatic grabs take a release of any size and picture
+quality, and a series that grows past the rule's seasons is not handed back
+to an admin.
+
+A copy or a hand-over that keeps failing in a way trying again won't change
+now stops after 24 tries and says so on the download's row, where an admin
+starts it again; the storage or the catalog not answering counts no try.
+Nothing to set. Two things change on the day of the upgrade: an import already
+waiting with 24 tries or more counted stops at its first failure of the kind
+that counts, so look at the console's downloads after it; and an import from
+before whose catalog or storage can't be reached now waits a quarter of its
+age between tries, up to six hours, where it waited an hour at the most.
+
 ### Moving an existing deployment to the chart
 
 If acquire already runs from manifests you applied and was installed in the
@@ -927,8 +960,15 @@ The gateway follows a download until it completes; then acquire takes over:
    qBittorrent's API.
 
 A copy or a hand-over that fails leaves the download where it is and is tried
-again, a minute after the first failure and up to an hour apart; the request
-says what failed and when acquire tries next. A good copy is not written
+again; the request says what failed and when acquire tries next. A failure
+trying again won't change (a file gone or not to be read, a copy that differs,
+the catalog failing in itself) is tried again a minute after the first and up
+to an hour apart, and stops at the 24th try: the download's row in the
+console says why, and an admin starts it again there once it is fixed. The
+storage or the catalog not answering, the arrivals not set, the download
+client gone, and the folder of the client's downloads missing or empty (a
+volume not mounted) count no try and are tried for as long as it takes, a
+quarter of the import's age apart (six hours at the most). A good copy is not written
 twice. A refusal by the catalog fails the request, as before. The work is kept
 in acquire's database (`imports`), so a restart picks it up where it stopped.
 
