@@ -172,7 +172,7 @@ an admin's, never a rule's, and counts against no one's week.
 
 A request a rule approved says so: `decidedBy` is `rule:` and the rule's id,
 `ruleName` its name as it was then, its detail begins "approved by a rule:"
-and the name, the history has an entry "approved by a rule", and in the apps
+and the name (the console shows it as the request's **note**), the history has an entry "approved by a rule", and in the apps
 its fact *approved by* names the rule, the request reading *searching*.
 It holds what the rule approved: a series that grows past the rule's seasons,
 and a request whose automatic grab finds only releases over the rule's size
@@ -1568,33 +1568,53 @@ Without `ACQUIRE_PLATFORM_URL` the redirect goes to the portal's root,
 `/portal/`, on the host the browser asked. Unknown `/api/` paths, missing files
 of the bundle and other methods are a `404`, never a redirect or a page.
 
+**How the console says things.** Every screen names an attribute and then gives
+its value or its status: one fact per column or place, a status a short term
+from a fixed list (the words are in `web/src/lib/words.ts`, with a test that
+fails on a sentence where a label belongs, on a middle dot and on a text too
+long), a count of zero shown as `0`, and one mark for "no value" that is read as
+what it stands for. Dates have one form (`1 Sep 2024`). What a short term cannot
+say is here, and the settings' section headings link to their part of this page.
+
 The views, in the navigation's groups.
 
 **work**:
 
-- **requests** — status pill, chosen release, and a live progress bar with speed,
-  ETA and the client's own state inline. A request that follows a series is
-  *following*: its line says how many of its episodes the library holds, are
-  on the way, missing and not aired yet, and when the next airs, with a bar of
-  what is held, and whether new episodes are grabbed on their own; a
-  requested movie says when it comes out and is searched from (*waiting*),
-  then reads as its target is. A request that awaits an admin's approval is
-  *awaiting*, and says what that changes — of a title acquire tracks,
-  nothing; of one it does not, that nothing of it is searched or grabbed
-  until then —; a declined one is *declined*. Under each, a line says how it
-  is grabbed: on its own, or by an admin on its row or in the missing view,
-  and why — grabbing on its own off in settings, a movie in cinemas only, an
-  anime or a daily show. Under its title, when it was requested — for an
-  admin, by whom (**requested by** the name) and, of one handed over on
-  someone's behalf, **via** where it came from ([who
-  asked](#who-asked-for-a-request)). Admin actions per row:
+- **requests** — a table: **title**, **year**, **requested**, **requested by**
+  (an admin's), **status**, **grabbed**, **from**, **progress**, and an action
+  menu. **Status** is one of *following*, *waiting*, *pending*, *downloading*,
+  *packaging*, *fulfilled*, *failed*, *awaiting* and *declined*. A request that
+  follows a series is *following*; its **progress** is the share of its episodes
+  the library holds, and the row's details say how many are held, on the way,
+  missing and not aired yet, how many grabs failed, and the next episode with
+  the day it airs. A requested movie is
+  *waiting* until it comes out and is searched from, then reads as its target
+  is. A request that awaits an admin's approval is *awaiting*: of a title
+  acquire tracks, that changes nothing; of one it does not, nothing of it is
+  searched or grabbed until then. A declined one is *declined*. **Grabbed**
+  says who grabs it, *on its own* or *by an admin* (on its row or in the missing
+  view), and **from** says whether that is *new episodes* or *every episode*.
+  Where grabbing on its own is held back, the row's details say why: switched
+  off in settings, a movie in cinemas only, or an anime or a daily show whose
+  releases are not numbered. The server's own explanation of a request is in
+  the details too, as the fact **note** (why it waits, the rule that approved
+  it, the text of a decline, the day a movie is searched from, what could not
+  be read), and as **reason** where the request failed. The
+  details also hold, for an admin, **via** where a request handed over on
+  someone's behalf came from ([who asked](#who-asked-for-a-request)). Admin actions per row:
   **approve** and **decline** (a request awaiting approval; **approve** a
   declined one), **find & grab** (automatic pick), **releases** (interactive
   search — see below), **magnet** (paste a magnet/`.torrent` URL) — none for
   a series request, whose episodes are grabbed one by one — and **remove**.
-- **downloads** — every client job with progress and telemetry, pause/resume/
-  cancel, and *start again* for one whose import stopped, under per-client
-  health chips (speed, free disk, active news servers).
+- **downloads** — every client job, one fact per column: **title**, **client**,
+  **state** (*queued*, *downloading*, *completed*, *imported*, *failed*,
+  *unknown*), **progress**, **speed**, **left**, **finished**; its size, the
+  people it comes from and a failure's reason are in the row's details. Admins
+  pause, resume, cancel, or start again one whose import stopped, from the
+  row's menu. Over the list, a table of the clients says each one's speed, free
+  disk and active news servers, each with a dash where the client gives no
+  value; an error a client reports is in its row's details. **finished** is a
+  date with its time of day.
 - **missing** — the backlog as a worklist. Tabs with counts filter it:
   *missing* (all of it), *on their way* (queued, grabbed, downloaded, waiting
   for the catalog), *needs attention* (the last grab failed, with the reason),
@@ -1605,7 +1625,9 @@ The views, in the navigation's groups.
   A series' heading and a movie's row lead to the title's page; **back** from
   it (its own link or the browser's button) returns the view with the tab,
   search, facets and sort it had, the rows it showed and its place (kept in the
-  history entry; a link or a reload opens it fresh). Each row says its state in words — missing, on its way, needs attention —
+  history entry; a link opens it fresh, a reload keeps it as the entry kept it,
+  and the rows it showed are drawn at once, not grown to a page at a time).
+  Each row says its state in words — missing, on its way, needs attention —
   and why: not searched yet, found a release, nothing found and when it is
   looked at again, search failed, seen in a source's newest releases — searched
   first once its wait is over, the release and when on hover —, no id a source
@@ -1639,7 +1661,8 @@ The views, in the navigation's groups.
   and the browser's button — returns to the list as it was left: its tab,
   search, facets and sort are in the address, and the number of rows shown, how
   far it was scrolled and the row opened (brought into view) are in the history
-  entry, which a link or a reload does not carry. On a narrow screen
+  entry, which a link does not carry and a reload does; the rows come back in
+  one step, as many as were shown. On a narrow screen
   the status stays beside the title and the other columns move under it. The
   list is read in one call and shown a hundred rows at a time.
 
@@ -1758,7 +1781,14 @@ The views, in the navigation's groups.
 - **clients** — the download clients: add, edit, test, enable and remove, with
   the gateway's live state and whether it runs the stored revision. The ones
   the addon runs itself carry a **managed** badge and can only be tested.
-- **settings** — search and grab (protocol preference, free-space floor,
+- **settings** — four sections, each a label and a control (on or off, or one
+  of two values), a hint of a few words, and one sentence that leads to the
+  part of this page that explains it. The rule that turns a request down is
+  one form: a name, whether it is active, whether it applies to named people
+  or every user, the kinds it covers, requests per person in 7 days, the most
+  seasons, the largest release in GB and the highest quality; a value over a
+  limit is said once. The sections:
+  search and grab (protocol preference, free-space floor,
   downloads at once, and what is grabbed on its own: **new episodes and
   requests**, with the days that make an episode new and the wait after the
   air date, **everything missing**, **exact air times** — TVmaze's schedule,
