@@ -1908,7 +1908,8 @@ the addon's refusal. A request acquire's database does not keep is a `500`
 that says so.
 
 **Withdraw.** A person who asked for a title not in the library is offered
-**withdraw** on its page, asked first (*Take back your request for …?*); the
+**withdraw** on its page, asked first: the apps' dialog is titled and confirmed with *withdraw*, and
+its line is *request: *, then the title (*request: Wing It!*); the
 console takes it as
 `POST /api/wanted/{id}/withdraw`, for the caller's own ask. It takes back
 that person's ask alone: they are no longer among its askers, their requests
@@ -2002,7 +2003,7 @@ else asked; for an admin alone); where nobody is named the note is left out
 and `more` is the count. The declaration names it (`more` on the row): a
 portal that knows the path passes it on with an admin's row, and an answer
 to anyone else holds no `more`, so there is nothing to pass on. A person who asked for nothing reads
-*A title you ask for on its page is listed here.*
+the app's own *nothing here yet*: the page declares no line of its own.
 
 **A progress** (19.C21). A request on its way, or failed, also gives its
 numbers, which the apps draw as a progress bar with a value line they write
@@ -2116,6 +2117,14 @@ first 200 characters.
 portal-api seals each and fetches it with a pass. acquire reads the poster
 from TMDB at a discovery hit's size, by its file name alone, and passes it on
 only as a JPEG, PNG or WebP of 2 MiB at the most, kept a day.
+
+**Error bodies.** Where the data source is meant, an answer under
+`/api/apps/` says one of five fixed terms and never names it: *data source did
+not answer* (`502`), *data source is off* (`503`), *data source does not know
+the title* and *data source gives the title no name* (`404`), and *not a title*
+(`400`, for an id or a body that names no title). The status says the rest;
+what the source answered is logged, never answered. The console's own
+answers are as they were.
 
 **The "ready" notice.** When the catalog packages what a request asks for —
 a movie, or a series' first episode —, acquire tells each person who asked
