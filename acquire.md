@@ -1587,6 +1587,64 @@ and `other` (with `text`).
 The fields `waitReason`, `progress.inventoryError` and `progress.scheduleError`
 are no longer sent: nothing in this repository but the console read them.
 
+### Why a target is as it is
+
+`acquisition_targets.detail` is the sentence acquire writes at each step of a
+grab. Beside it the row holds a code and the values of the sentence
+(`detail_code`, and `detail_data` as `jsonb`; migration `046`, two columns added
+`IF NOT EXISTS` with an empty default, so a boot on a database that has them,
+or an older service writing the text alone, changes nothing). Whoever writes
+the text writes the code in the same statement: a writer of the text that is
+out of the list writes the empty code. The stored text is the truth: the
+answers carry what the sentence says, values included, and a text no rule
+knows has no code. The stored code and data are written by every writer but
+are not read back in this part (they are for queries and for the next part).
+
+The answers carry a typed member **`cause`** (`code`, and the values of the
+code, each beside its name; a number is sent as the number, `0` included).
+It is on these routes: `GET /api/missing` (each row), `GET /api/titles/{id}`
+(each target, and `request.progress.movie`), `GET /api/wanted` and the answer of
+`POST /api/wanted` (`progress.movie`), `GET /api/status`, and `GET
+/api/targets/{id}` (admins only). `detail` itself is unchanged. The other system's own error text is the value
+`text`, sent to an admin alone and clipped as the stored text is.
+
+| `code` | values |
+|---|---|
+| `queued` | none |
+| `waitingForSlot` | `downloads`, `downloadLimit` |
+| `slotsUnknown` | `text` |
+| `grabbed` | `client`, `source` (the release's name is not in the sentence) |
+| `answerLost` | `text` |
+| `searchFailed` | `text` |
+| `nothingUsable` | none (the search is done and no release found is usable: none was found, or those found were refused) |
+| `releasesTooEarly` | `releasesFound`, `tooEarly` (at least one release found was published before the air date, and none is usable) |
+| `startedAgain` | none |
+| `importWaits` | `client` |
+| `handingOver`, `copying` | none |
+| `recordsUnreadable`, `copyFailed`, `handOverFailed`, `catalogNotReady` | `text` |
+| `folderMissing` | none |
+| `copyStopped`, `handOverStopped` | `tries`, `text` |
+| `fileRefused` | `file`, `text` |
+| `tooManyEpisodes` | `episodesCovered`, `episodesAllowed` |
+| `noMatchingFile`, `noVideoFile`, `downloadCancelled`, `downloadLost` | none |
+| `downloadFailed` | `text` |
+| `packaging`, `inLibrary` | none |
+| `notInPack` | `release` |
+| `fileNotTakenIn` | `file`, `text` |
+
+A cause that a failure count wraps (the target failed again, or was left for a
+person after five failures) keeps the cause's own code and adds `failures`.
+Sentences with no code, which the console shows as before, include (examples,
+not a complete list): a release, a link or a request refused by the gateway (the
+`402` and `404` forms, what wraps them, and the older `grab failed: …`), the
+replacement lines of a held item, the sentences of a follow, of a schedule hold
+and of the library's own words (`in the library`, `no longer in the library; …`,
+`TMDB moved its air date: …`), and the request's own built sentence. A sentence
+no rule knows has no code. The console shows a known code as its term and each
+value as a fact of its own; a code it does not know, or no code, as the
+sentence; a term the row's status or grab column says already is not said
+twice.
+
 ### Roles
 
 | Role (default) | Env | Can |
