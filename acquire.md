@@ -41,7 +41,9 @@ stateDiagram-v2
   the library` meanwhile, still *downloading*).
 - **fulfilled** — the pipeline packaged the item; it now plays in chino. A
   request whose movie the library holds already — the catalog answers `409`
-  naming the item — is fulfilled by that item.
+  naming the item, and acquire sees that the item
+  [plays another file](#a-409-and-the-files-it-is-about) — is fulfilled by that
+  item.
 - **failed** — any of: grab error, no releases (naming the sources that did not
   answer), download failed, no video file in the completed download, or ingest
   error. The detail line carries the reason. `pending` and `failed` requests are
@@ -520,7 +522,8 @@ Nothing else fails a target. A grab that cannot happen leaves it wanted
 ([a grab bound to targets](#a-grab-bound-to-targets)). **Cancelling** a target
 grab's download in the downloads view gives the grab up at once: its targets
 are wanted again with the release blocked for them, and a hand-over still
-waiting for the catalog stops, its copy deleted. A grab in flight that
+waiting for the catalog stops. Its copy stays in the arrivals: a scan may have
+made a title of it meanwhile. A grab in flight that
 **nothing is heard of for two days** — no event of its download, no import
 working on it — and that the gateway does not know, by the grab's id or by its
 client job, is given up and its targets are wanted again: a hand-over that died
@@ -599,7 +602,14 @@ Then, file by file:
    fails by its release — except of a season pack, which only lets it go: it
    is wanted again, the pack blocked for it, nothing failed. When files of
    such a pack's download name no episode, one of them may be it: the client
-   keeps the download.
+   keeps the download. Files that share a name, in folders of their own, are
+   copied into a folder each, the same one at every try. While a folder of the
+   download can't be read, an episode may lie in it: none is said to be missing
+   and no file goes over, and the import is tried again. A folder of samples or
+   extras (`Sample`, `Extras`, `Featurettes`, `Trailers`, `Bonus`, …) holds
+   nothing up: it is left out unread too. A folder whose name starts with a dot,
+   `@eaDir` and `#recycle` are read like any other, so they do. A file recorded
+   as refused is never recorded as missing later.
 2. **By identity.** Each file goes to `POST /api/ingest` as an episode of its
    series, named by every identity acquire holds of it — TMDB first, then TVDB
    and IMDb, since the catalog tries them in that order and the first that
@@ -627,12 +637,16 @@ Then, file by file:
    hand-over does not want its episodes again for not being listed:
    katalog-api may not list them yet.
 4. **Held already.** A `409` naming an item says the file was not taken in:
-   the library holds what it is already. The episode it names — the file's
+   the library holds what it is already — once acquire has seen that the item
+   [plays another file](#a-409-and-the-files-it-is-about); until then it is a
+   refusal, with the catalog's reason. The episode it names — the file's
    first, by which the catalog refuses a file of several — or the movie is held
    by that item, with nothing recorded of the quality of a file acquire did not
    bring, and a reconcile of the series checks it. Every other episode of that
    file is not in the library by it: it is wanted again, with the release
-   blocked for it, so the same release is not grabbed for it once more.
+   blocked for it, so the same release is not grabbed for it once more. The
+   download may be the only place that has it: its file is recorded as refused,
+   and the client keeps the download, at every later try too.
 5. **A catalog without the contract.** The catalog from before ingest by
    identity answers an episode with `400` asking for its parent's catalog id;
    that, or a `422`, leaves the targets **waiting**. The copy stays, the
@@ -640,11 +654,55 @@ Then, file by file:
    half an hour after the first refusal and up to six hours apart. Any other
    refusal — a path outside the arrivals, an id in the wrong form — fails the
    targets by their release, with the catalog's reason.
+6. **Taken in, in part.** A `200` is taken in, `created: false` too: the title
+   was there, made by a scan that found the file first. What the catalog did
+   not take over of the title (`notTakenOver`) is shown at it as the *reason
+   text*, to an admin.
 
 The import moves only targets that are still the grab's and in flight: one a
-reconcile held meanwhile stays held. A copy the catalog did not take — refused,
-or held already — is deleted from the arrivals; only a hand-over waiting for
-the catalog keeps its copy.
+reconcile held meanwhile stays held.
+
+#### A 409 and the files it is about
+
+The item a `409` names may be the title of the very file handed over: a scan
+found it first and made a title of its name. Its copy is the file the library
+plays then. So no file goes for an answer alone. acquire asks katalog-api what
+the item is played from (`GET /api/v1/items/{id}/playback`: its original, or
+the package of an item whose original is retired) and compares that file with
+the copy and with every file of the download. Once that shows another file, it
+asks a second time, directly before the copy is deleted: only the same answer
+counts.
+
+| What acquire sees | *library file* | The copy | The target | The download |
+|---|---|---|---|---|
+| another file that is there and can be read; of a package, media beside its record | — | deleted | held by the item | released |
+| the copy or a file of the download: the same path, letter case aside, or a link to it | same file | stays | failed: file refused | kept |
+| a file that is not there, is empty or can't be read, lies under a folder only the catalog sees, or is named by a relative path; a package of its record alone | not checked | stays | failed: file refused | kept |
+| a file of the same size, its first and last MiB the same: a copy of it, or the file itself, as storage may be mounted twice and a network share need not keep its files' numbers | same file | stays | failed: file refused | kept |
+| a download with a folder that can't be read, or a link to one outside it | not checked | stays | failed: file refused | kept |
+| nothing: katalog-api does not answer, not for this item, or not the same twice | not checked | stays | failed: file refused | kept |
+
+*Library file* is shown at the title beside the reason. A request that follows
+no title goes the same way, and says the same.
+
+Nothing is copied over another file either: where one lies in a copy's place,
+the target fails (*file name taken*), and both files stay. Only two files that
+were compared and differ count as that. A place that can't be looked at says
+nothing of what lies there: the copy is tried again. No rights, a name too long
+for the arrivals and a file where a folder should be count a try, and stop the
+import at the 24th; an I/O error or a mount that is away counts none.
+
+A copy that was damaged after it was made is another file as well, and stays.
+To have it made again, an admin
+
+1. sees that the library plays no title from it: a scan may have made one of it;
+2. deletes it, with the subtitles beside it, from
+   `<arrivals>/acquire/<grab>/<client>-<job>/`;
+3. starts the import again at the download.
+
+Every other refusal, and a grab given up while its hand-over waited, names no
+item, so its copy stays in the arrivals too. A copy in the replace folder, which
+no scan reads, is deleted as [replacing](#replacing-a-held-titles-file) says.
 
 The download is **released** in its client — for the clients the deployment
 runs, as a request's is — only when every target the grab still holds is held,
@@ -914,8 +972,10 @@ acquire reacts to these consumed events:
 
 **Resolving the video file** from a completed download: acquire walks the download
 folder as it sees it and picks the **largest** file with a video extension
-(`.mkv .mp4 .m4v .avi .mov .ts .webm`). A file inside the library's arrivals it
-ingests *in place*. With `ACQUIRE_ARRIVALS_ROOT` set, a file outside them — the
+(`.mkv .mp4 .m4v .avi .mov .ts .webm`). While a folder of it can't be read the
+largest is not known, and nothing goes over; a folder of samples or extras is
+left out unread where another video was found. A file inside the library's
+arrivals it ingests *in place*. With `ACQUIRE_ARRIVALS_ROOT` set, a file outside them — the
 download clients the chart runs work on a volume of their own — is **copied in
 first**: a worker takes one import at a time, copies the video and the
 subtitle files the catalog pairs with it into
@@ -924,14 +984,20 @@ into a temporary dot name, synced, checked by size and a SHA-256 of both ends,
 renamed into place), and hands the copy over through the same
 `POST /api/ingest`. A failed copy or hand-over leaves the download where it is
 and is tried again, by the rule a release keeps. What won't get better by
-trying again — a file gone or not to be read, a copy that differs from the
+trying again — a file gone or not to be read, a folder of the download without
+the rights to read it, a copy's place in the arrivals without the rights to look
+at it, with a name too long or under a file, a copy that differs from the
 download, the catalog failing in itself (a 5xx but 502, 503 and 504) — is
 tried again a minute after the first failure, the gap doubling to an hour
 from the 7th try on, and stops at the 24th try: the import's record, the history, the request and the
 download's row in the console's downloads say why, and the row offers an
 admin *start again* (`POST /api/downloads/{adapter}/{id}/import`), which makes
-it due now with its tries counted from none. The storage not answering or full
-(an I/O error, a lost mount, no room, a time-out), the catalog not answering
+it due now with its tries counted from none. A target grab that ended by a
+refusal goes on with it, from the download its client still has: the catalog
+is asked again for its targets that failed and that no other grab took since.
+A grab that [replaces](#replacing-a-held-titles-file) a file stays ended. The storage not answering or full
+(an I/O error, a lost mount, no room, a time-out), a copy's place in the
+arrivals that can't be looked at for any other reason, the catalog not answering
 (out of reach, 502, 503, 504, 429, a time-out), `ACQUIRE_ARRIVALS_ROOT` not
 set and the download client gone from the settings count no try: tried again
 for as long as it takes, a quarter of the import's age apart (six hours at the
@@ -1745,9 +1811,25 @@ The answers carry a typed member **`cause`** (`code`, and the values of the
 code, each beside its name; a number is sent as the number, `0` included).
 It is on these routes: `GET /api/missing` (each row), `GET /api/titles/{id}`
 (each target, and `request.progress.movie`), `GET /api/wanted` and the answer of
-`POST /api/wanted` (`progress.movie`), `GET /api/status`, and `GET
-/api/targets/{id}` (admins only). `detail` itself is unchanged. The other system's own error text is the value
-`text`, sent to an admin alone and clipped as the stored text is.
+`POST /api/wanted` (`progress.movie`; of a request that follows no title,
+`cause` at the request itself), `GET /api/discover/...` (`request`, the same
+two), `GET /api/status`, and `GET /api/targets/{id}` (admins only). The other
+system's own error text is the value `text`, sent to an admin alone and clipped
+as the stored text is.
+
+An admin reads `detail` as it is stored. Anyone else reads it in plain words,
+from one function (`store.PlainLine`): a file refused is `file refused`, a name
+taken `file name taken`, a title in the library `in the library`, and a line
+about a grab, a download or a hand-over ends where another system's own words
+begin. So no such line names an item of the catalog, a path or the arrivals. It
+holds for every answer with a line of a target, a request, a download or a
+history entry: `/api/wanted`, `/api/status`, `/api/missing`,
+`/api/titles/{id}`, `/api/discover/...`, `/api/downloads`, `/api/history` and
+`/api/events`. What a target's last search said (`searchDetail`) is read the same
+way: of a search that failed, only that it did. Two texts are shown to everyone as
+they are: an error a download client gave of its own download, with no sentence
+of acquire around it, and, in a request's `detail`, why TMDB or the schedule
+source could not be read (issue #120).
 
 | `code` | values |
 |---|---|
@@ -1765,11 +1847,13 @@ It is on these routes: `GET /api/missing` (each row), `GET /api/titles/{id}`
 | `recordsUnreadable`, `copyFailed`, `handOverFailed`, `catalogNotReady` | `text` |
 | `folderMissing` | none |
 | `copyStopped`, `handOverStopped` | `tries`, `text` |
-| `fileRefused` | `file`, `text` |
+| `fileRefused` | `file`, `libraryFile` (what acquire saw of the file the library plays, where the catalog holds the title already: `notChecked`, `same`), `text` |
+| `fileNameTaken` | `file` (another file lies in the arrivals where it goes) |
 | `tooManyEpisodes` | `episodesCovered`, `episodesAllowed` |
 | `noMatchingFile`, `noVideoFile`, `downloadCancelled`, `downloadLost` | none |
 | `downloadFailed` | `text` |
-| `packaging`, `inLibrary` | none |
+| `packaging` | `text` (what the catalog did not take over of the title, where it says so) |
+| `inLibrary` | none |
 | `notInPack` | `release` |
 | `fileNotTakenIn` | `file`, `text` |
 | `linkRefused` | `text` |
